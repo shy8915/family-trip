@@ -405,7 +405,7 @@ pre:empty{display:none}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261118150508";
+const APP_VERSION="20261127084702";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -1127,6 +1127,8 @@ setTimeout(checkUpdate,800);
 setInterval(()=>{if(document.visibilityState==="visible")checkUpdate()},120000);
 try{if(sessionStorage.getItem("ft.updated")===APP_VERSION){sessionStorage.removeItem("ft.updated");setTimeout(()=>toast("새 버전으로 업데이트했어요"),600)}}catch(e){}
 if(/[?&]v=/.test(location.search)&&!location.hash)history.replaceState(null,"",location.pathname);
+// 브라우저가 저장공간을 임의로 비우지 않도록 '영구 저장' 요청
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persisted().then(p=>{if(!p)navigator.storage.persist()})}catch(e){}
 render();
 tryJoin();
 initCloud();
