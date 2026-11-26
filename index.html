@@ -405,7 +405,7 @@ pre:empty{display:none}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261127084702";
+const APP_VERSION="20261127084814";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -780,7 +780,7 @@ function listView(){
   let h='<div class="greet"><p>'+hi+'</p><h1>'+(up.length?"다음엔 어디로 떠날까요?":"새 여행을 계획해 볼까요?")+'</h1></div>';
   if(up.length){const n=up[0],nd=diffDays(n.start,n.end),dd=dday(n);
     h+='<button class="hero" data-act="open" data-id="'+esc(n.id)+'"><span class="eyebrow">'+(dd==="여행 중"?"지금 여행 중":"다음 여행까지")+'</span><span class="big num">'+esc(dd)+'</span><h2>'+esc(n.title)+'</h2><span class="sub num">'+esc(md(n.start))+' – '+esc(md(n.end))+' · '+(nd?nd+"박 "+(nd+1)+"일":"당일")+(n.dest?' · '+esc(n.dest):'')+'</span><span class="go">일정 보기 '+ic("arrow")+'</span></button>'}
-  if(!all.length)h+='<div class="empty">아직 여행이 없어요.<br>아래 <b>새 여행</b>을 눌러 첫 계획을 만들어 보세요.</div>';
+  if(!all.length)h+='<div class="empty">아직 여행이 없어요.<br>아래 <b>새 여행</b>을 눌러 첫 계획을 만들어 보세요.<br><span class="small" style="display:block;margin-top:10px;color:var(--faint)">다른 기기에서 쓰던 여행이 안 보이면<br>가족 초대 링크를 이 폰에서 다시 열어 주세요.</span></div>';
   if(up.length>1)h+='<div class="sec"><h2>다가오는 여행</h2><span>'+up.length+'건</span></div><div class="trips">'+up.slice(1).map(t=>card(t)).join("")+'</div>';
   if(past.length)h+='<div class="sec"><h2>다녀온 여행</h2><span>'+past.length+'건</span></div><div class="trips">'+past.map(t=>card(t,true)).join("")+'</div>';
   return h;
