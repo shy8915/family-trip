@@ -259,8 +259,9 @@ pre:empty{display:none}
 .pin.focus{transform:rotate(-45deg) scale(1.35);box-shadow:0 0 0 6px rgba(28,105,212,.25),0 3px 10px rgba(0,0,0,.4)}
 @media (prefers-reduced-motion:no-preference){.pin.focus{animation:pinpulse 1.6s ease-in-out infinite}}
 @keyframes pinpulse{0%,100%{box-shadow:0 0 0 4px rgba(28,105,212,.30),0 3px 10px rgba(0,0,0,.4)}50%{box-shadow:0 0 0 12px rgba(28,105,212,0),0 3px 10px rgba(0,0,0,.4)}}
-.mapbubble{background:#fff;color:#17202a;border-radius:12px;padding:8px 11px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:2px;max-width:220px;font:500 12px/1.35 var(--font);white-space:normal}
+.mapbubble{background:#fff;color:#17202a;border-radius:12px;padding:8px 11px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:2px;width:max-content;max-width:220px;margin-bottom:52px;position:relative;font:500 12px/1.35 var(--font);white-space:normal}
 .mapbubble b{font-size:13px}
+.mapbubble::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
 .mapbubble span{color:#6b7380;font-size:11px}
 .mapbubble a{color:#1c69d4;font-weight:700;font-size:11.5px;margin-top:2px}
 .legend li[data-act]{cursor:pointer;border-radius:10px;margin:0 -6px;padding:3px 6px}
@@ -449,7 +450,7 @@ button.chip{border:0;cursor:pointer}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261127164753";
+const APP_VERSION="20261127164923";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -919,7 +920,7 @@ async function drawMap(t){
       const kk=KIND[it.kind]?it.kind:"etc";
       const foc=it.id===S.focusId;
       new k.maps.CustomOverlay({map,position:pos,yAnchor:1.15,zIndex:foc?5:3,content:'<div class="pin k-'+kk+(foc?' focus':'')+'" title="'+esc(it.title)+'"><span>'+n+'</span></div>'});
-      if(foc){focPos=pos;new k.maps.CustomOverlay({map,position:pos,yAnchor:2.35,zIndex:6,content:'<div class="mapbubble"><b>'+esc(it.time?it.time+' ':'')+esc(it.title)+'</b>'+(it.addr?'<span>'+esc(it.addr)+'</span>':'')+'<a href="'+KM+'to/'+pt(it)+'" target="_blank" rel="noopener">카카오맵 길찾기</a></div>'})}
+      if(foc){focPos=pos;new k.maps.CustomOverlay({map,position:pos,yAnchor:1,zIndex:6,content:'<div class="mapbubble"><b>'+esc(it.time?it.time+' ':'')+esc(it.title)+'</b>'+(it.addr?'<span>'+esc(it.addr)+'</span>':'')+'<a href="'+KM+'to/'+pt(it)+'" target="_blank" rel="noopener">카카오맵 길찾기</a></div>'})}
       if(prev){const a=prev,b=it,m=MOVE[b.move]?b.move:"car";
         const job=routeFor(a,b,m).then(r=>{if(my!==drawToken)return r;
           const path=r.ok&&r.path.length>1?r.path:[[a.lat,a.lng],[b.lat,b.lng]];
