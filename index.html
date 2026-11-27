@@ -245,6 +245,15 @@ pre:empty{display:none}
 .lgt{display:flex;align-items:center;gap:4px;font-size:.76rem;color:var(--muted);padding-left:2px;border-left:2px dashed var(--line);margin-left:-21px;padding:2px 0 2px 26px}
 .lgt svg.i{width:13px;height:13px}
 .lgt b{color:var(--ink)}
+
+/* 짐 목록 */
+.pgroup{display:flex;justify-content:space-between;font-size:.78rem;font-weight:700;color:var(--muted);margin:6px 4px -6px}
+.pgroup span{font-weight:500;color:var(--faint)}
+.addrow{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center}
+.addrow select{width:auto;max-width:118px;font-size:14px;padding:8px}
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg2 .pchip{justify-content:center;padding:10px;font-size:.95rem;max-width:none}
+#dlgPack .days{gap:6px}
 /* 날씨 탭 */
 .wxplaces{padding:0 2px}
 .pchip{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 11px;font-size:.82rem;font-weight:600;color:var(--muted);max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -386,6 +395,11 @@ pre:empty{display:none}
     <button type="button" class="btn" id="sInvite">가족 초대하기</button>
     <p class="small muted">초대 링크에는 위 키가 모두 담깁니다. 가족에게만 보내세요.</p>
   </fieldset>
+  <fieldset><legend>여행 기록 지키기</legend>
+    <p class="small muted">여행 기록은 날짜가 지나도 지워지지 않고 '다녀온 여행'에 계속 남아요. 지운 여행은 휴지통에 보관돼요.</p>
+    <div class="row"><button type="button" class="btn" id="sTrash">휴지통 보기</button><button type="button" class="btn" id="sPack">기본 짐 목록 관리</button></div>
+    <ul class="check" id="trashList"></ul>
+  </fieldset>
   <fieldset><legend>점검·백업</legend>
     <div class="row"><button type="button" class="btn" id="sTest">연결 테스트</button><button type="button" class="btn" id="sExport">백업 파일 저장</button><label class="btn" style="flex-direction:row;color:var(--ink)">백업 불러오기<input id="sImport" type="file" accept="application/json,.json" hidden></label></div>
     <pre id="sOut"></pre>
@@ -394,6 +408,24 @@ pre:empty{display:none}
   <p class="small muted">지도·장소·경로: 카카오맵 API · 날씨: 기상청 단기예보 조회서비스(공공데이터포털), Open-Meteo(CC BY 4.0)</p>
   <p class="err" id="sErr"></p>
   <div class="row between"><a class="small" href="https://github.com/shy8915/family-trip#readme" id="sGuide" target="_blank" rel="noopener">키 발급 안내</a><span class="row"><button type="button" class="btn ghost" data-close>닫기</button><button class="btn primary">저장</button></span></div>
+</form></dialog>
+
+<dialog id="dlgPack"><form id="fPack" method="dialog" novalidate>
+  <div class="row between"><h2>기본 짐 목록</h2><span class="small muted" id="pkCount"></span></div>
+  <p class="small muted">여기 적어 둔 목록을 여행마다 불러올 수 있어요. 가족 모두 같은 목록을 써요.</p>
+  <div class="days" id="pkTabs" style="flex-wrap:wrap"></div>
+  <div id="pkList" style="max-height:46vh;overflow:auto"></div>
+  <div class="addrow"><select id="pkGroup" aria-label="분류"></select><input id="pkNew" maxlength="60" placeholder="항목 추가" aria-label="항목 추가"><button type="button" class="btn primary" id="pkAdd">추가</button></div>
+  <div class="row between"><button type="button" class="btn ghost small" id="pkReset">처음 목록으로</button><button type="button" class="btn" data-close>닫기</button></div>
+</form></dialog>
+
+<dialog id="dlgLoad"><form method="dialog" novalidate>
+  <h2>기본 짐 불러오기</h2>
+  <p class="small muted">계절과 여행 종류를 고르면 공통 목록과 함께 이 여행 준비물에 넣어 드려요. 이미 있는 건 빼고 넣어요.</p>
+  <label>계절</label><div class="seg2"><button type="button" class="pchip" data-ld="season" data-v="summer">☀︎ 여름</button><button type="button" class="pchip" data-ld="season" data-v="winter">❄︎ 겨울</button></div>
+  <label>여행 종류</label><div class="seg2"><button type="button" class="pchip" data-ld="type" data-v="stay">숙박</button><button type="button" class="pchip" data-ld="type" data-v="camp">캠핑</button></div>
+  <p class="small" id="ldInfo"></p>
+  <div class="row between"><button type="button" class="btn ghost" data-close>취소</button><button type="button" class="btn primary" id="ldGo">불러오기</button></div>
 </form></dialog>
 
 <dialog id="dlgC"><form method="dialog">
@@ -405,7 +437,7 @@ pre:empty{display:none}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261127084814";
+const APP_VERSION="20261127091141";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -444,7 +476,7 @@ const DEFAULT_FB={apiKey:"AIzaSyB8GfkesvY09xAnonxWwF2gHEH_bIh8_-A",authDomain:"f
 if(!S.cfg.fb)S.cfg.fb=DEFAULT_FB;
 if(!S.cfg.fam){S.cfg.fam="fam"+Date.now().toString(36)+Math.random().toString(36).slice(2,12);S.cfg.synced=false}
 lsSet(LS_C,S.cfg);
-let col=null, drawToken=0;
+let col=null,metaRef=null, drawToken=0;
 
 /* ---------- 도우미 ---------- */
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -491,7 +523,15 @@ async function initCloud(){
     if(!window.firebase){await loadScript(v+"firebase-app-compat.js");await loadScript(v+"firebase-auth-compat.js");await loadScript(v+"firebase-firestore-compat.js")}
     if(!firebase.apps.length)firebase.initializeApp(c.fb);
     await firebase.auth().signInAnonymously();
-    col=firebase.firestore().collection("families").doc(c.fam).collection("trips");
+    const db=firebase.firestore(),fdoc=db.collection("families").doc(c.fam);
+    col=fdoc.collection("trips");metaRef=fdoc.collection("meta");
+    // 이 기기가 어느 가족 코드에 붙어 있는지 기록(관리자가 연결을 고칠 수 있게)
+    try{const uid=firebase.auth().currentUser.uid;db.collection("devices").doc(uid).set({fam:c.fam,lastSeen:Date.now(),ua:navigator.userAgent.slice(0,160),app:APP_VERSION,trips:Object.keys(S.trips).length},{merge:true}).catch(()=>{})}catch(e){}
+    // 재연결 지시: 이 가족 코드를 다른 코드로 옮기라는 표시가 있으면 따라감(기록이 있는 원래 가족으로 복귀)
+    metaRef.doc("redirect").onSnapshot(d=>{const to=d.exists&&d.data().to;
+      if(to&&typeof to==="string"&&to!==S.cfg.fam&&/^[A-Za-z0-9_-]{12,}$/.test(to)){S.cfg.fam=to;S.cfg.synced=false;lsSet(LS_C,S.cfg);try{sessionStorage.setItem("ft.moved","1")}catch(e){}location.reload()}},()=>{});
+    // 기본 짐 목록(가족 공용)
+    metaRef.doc("packing").onSnapshot(d=>{if(d.exists&&d.data().tpl){S.pack=normPack(d.data().tpl);lsSet(LS_P,S.pack);if($("dlgPack").open)drawPackEditor();if(S.view==="trip"&&S.tab==="check"){S.noAnim=true;render()}}},()=>{});
     let first=true;
     col.onSnapshot(snap=>{
       const m={};snap.forEach(d=>{m[d.id]=norm(d.data(),d.id)});
@@ -756,7 +796,7 @@ function fillWeather(t){
 function render(){
   drawToken++;
   const t=S.trips[S.tripId];
-  if(!(S.view==="trip"&&t))S.view="list";
+  if(!(S.view==="trip"&&t&&!t.deleted))S.view="list";
   const inTrip=S.view==="trip";
   $("abBack").hidden=!inTrip;$("abShare").hidden=!inTrip;$("abEdit").hidden=!inTrip;
   $("abTitle").textContent=inTrip?t.title:"우리 가족 여행수첩";
@@ -773,7 +813,7 @@ function render(){
   S.noAnim=false;
 }
 function listView(){
-  const all=Object.values(S.trips),td=today();
+  const all=Object.values(S.trips).filter(t=>!t.deleted),td=today();
   const up=all.filter(t=>t.end>=td).sort((a,b)=>a.start.localeCompare(b.start));
   const past=all.filter(t=>t.end<td).sort((a,b)=>b.start.localeCompare(a.start));
   const hr=new Date().getHours(),hi=hr<11?"좋은 아침이에요":hr<17?"안녕하세요":"편안한 저녁이에요";
@@ -898,8 +938,11 @@ function allView(t,days){
 }
 function checkView(t){
   const c=t.checklist||[],done=c.filter(x=>x.done).length;
-  let h='<div class="sec"><h2>준비물</h2><span class="num">'+(c.length?done+' / '+c.length+' 챙김':'')+'</span></div>'+(c.length?'<div class="progress"><i style="width:'+Math.round(done/c.length*100)+'%"></i></div>':'<div class="empty">챙길 물건과 할 일을 적어 두세요.</div>')+'<ul class="check">'+c.map(x=>'<li class="'+(x.done?"done":"")+'"><input type="checkbox" id="ck-'+esc(x.id)+'" data-ck="'+esc(x.id)+'"'+(x.done?" checked":"")+' aria-label="'+esc(x.text)+'"><span>'+esc(x.text)+'</span><button class="iconbtn" style="width:34px;height:34px;color:var(--faint)" data-act="delCheck" data-id="'+esc(x.id)+'" aria-label="삭제">✕</button></li>').join("")+'</ul>';
-  return h+'<form id="fCheck" class="row" style="flex-wrap:nowrap"><input id="ckNew" maxlength="60" placeholder="예: 아이들 여벌 옷" aria-label="준비물 추가"><button class="btn primary" style="flex:0 0 auto">추가</button></form>';
+  let h='<div class="sec"><h2>준비물</h2><span class="num">'+(c.length?done+' / '+c.length+' 챙김':'')+'</span></div>';
+  h+='<div class="row" style="gap:8px"><button class="btn primary grow" data-act="loadPack">'+ic("list")+'기본 짐 불러오기'+(t.pack?' <span class="small" style="opacity:.8">('+(t.pack.season==="summer"?"여름":"겨울")+'·'+(t.pack.type==="camp"?"캠핑":"숙박")+')</span>':'')+'</button><button class="btn" data-act="editPack">기본 목록 편집</button></div>';
+  if(c.length)h+='<div class="progress"><i style="width:'+Math.round(done/c.length*100)+'%"></i></div>'+groupList(c,"delCheck",true);
+  else h+='<div class="empty">아직 챙길 짐이 없어요.<br><b>기본 짐 불러오기</b>로 한 번에 채우고,<br>이 여행에만 필요한 건 아래에서 더해 보세요.</div>';
+  return h+'<form id="fCheck" class="addrow"><select id="ckGroup" aria-label="분류">'+grpOpts(S.lastGroup||"서류·기타")+'</select><input id="ckNew" maxlength="60" placeholder="예: 아이 장화" aria-label="준비물 추가"><button class="btn primary">추가</button></form>';
 }
 function after(t){
   if(S.tab==="plan"){loadLegs(t);fillWeather(t)}
@@ -907,7 +950,7 @@ function after(t){
   else if(S.tab==="map"){drawMap(t);fillMapLegs(t)}
   else if(S.tab==="wx")drawWx(t);
   const f=$("fCheck");
-  if(f)f.addEventListener("submit",e=>{e.preventDefault();const v=$("ckNew").value.trim();if(!v)return;t.checklist.push({id:newId("c"),text:v,done:false});commit(t);const n=$("ckNew");if(n)n.focus()});
+  if(f)f.addEventListener("submit",e=>{e.preventDefault();const v=$("ckNew").value.trim();if(!v)return;S.lastGroup=$("ckGroup").value;t.checklist.push({id:newId("c"),text:v,g:S.lastGroup,done:false});commit(t);const n=$("ckNew");if(n)n.focus()});
 }
 function commit(t){t.updatedAt=Date.now();S.noAnim=true;render();persist(t.id)}
 
@@ -923,6 +966,52 @@ async function copy(text,okMsg){
     if($("dlgSet").open&&out){out.textContent=text;const r=document.createRange();r.selectNodeContents(out);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);toast("자동 복사가 막혀 아래에 표시했습니다. 길게 눌러 복사하세요.")}
     else toast("복사하지 못했습니다. 브라우저 권한을 확인하세요.");
   }
+}
+
+
+/* ---------- 기본 짐 목록: 공통 + 여름/겨울 × 숙박/캠핑 ---------- */
+const LS_P="ft.pack.v1";
+const PGROUPS=["의류","세면·화장품","아이 용품","전자기기","상비약·위생","캠핑 장비","주방·먹거리","서류·기타"];
+const PSETS=[["common","공통 (모든 여행)"],["summer-stay","여름 · 숙박"],["summer-camp","여름 · 캠핑"],["winter-stay","겨울 · 숙박"],["winter-camp","겨울 · 캠핑"]];
+const P=(g,list)=>list.split(",").map(x=>({g,text:x.trim()}));
+const DEFAULT_PACK={
+  "common":[].concat(P("의류","속옷,양말,잠옷"),P("세면·화장품","칫솔·치약,세안제,스킨·로션,화장품,샴푸·린스(작은 용기)"),P("아이 용품","아이 여벌옷,아이 속옷·양말,물티슈,간식"),P("전자기기","휴대폰 충전기,보조배터리"),P("상비약·위생","상비약(해열제·소화제·밴드),손소독제"),P("서류·기타","신분증,카드·현금,차 키")),
+  "summer-stay":[].concat(P("의류","반팔,반바지,수영복,래시가드,모자,샌들"),P("세면·화장품","선크림,선글라스"),P("상비약·위생","모기 기피제")),
+  "summer-camp":[].concat(P("캠핑 장비","텐트,타프,캠핑 의자,테이블,랜턴,여름 침낭·매트,모기향"),P("주방·먹거리","아이스박스,버너·가스,코펠·식기,쓰레기봉투"),P("의류","반팔,반바지,수영복,모자"),P("세면·화장품","선크림")),
+  "winter-stay":[].concat(P("의류","패딩,장갑,목도리,내복,털모자"),P("세면·화장품","보습크림,립밤"),P("상비약·위생","핫팩")),
+  "winter-camp":[].concat(P("캠핑 장비","텐트,캠핑 의자,테이블,랜턴,동계 침낭,매트·전기요,난로,멀티탭(연장선)"),P("주방·먹거리","버너·가스,코펠·식기,쓰레기봉투"),P("의류","패딩,내복,장갑,털모자"),P("상비약·위생","핫팩"))
+};
+function normPack(p){const o={};PSETS.forEach(([k])=>{o[k]=(Array.isArray(p&&p[k])?p[k]:DEFAULT_PACK[k]).filter(x=>x&&x.text).map(x=>({id:x.id||newId("p"),text:String(x.text).slice(0,60),g:PGROUPS.includes(x.g)?x.g:"서류·기타"}))});return o}
+S.pack=normPack(lsGet(LS_P,null)||DEFAULT_PACK);
+let packSet="common";
+function savePack(){lsSet(LS_P,S.pack);if(metaRef)metaRef.doc("packing").set({tpl:JSON.parse(JSON.stringify(S.pack)),updatedAt:Date.now()}).catch(()=>toast("기본 짐 목록을 공유 저장소에 저장하지 못했어요"))}
+const grpOpts=sel=>PGROUPS.map(g=>'<option'+(g===sel?' selected':'')+'>'+g+'</option>').join("");
+function groupList(items,act,checkable){
+  const by={};items.forEach(x=>{const g=x.g||"서류·기타";(by[g]=by[g]||[]).push(x)});
+  return PGROUPS.filter(g=>by[g]).map(g=>'<p class="pgroup">'+g+' <span>'+by[g].length+'</span></p><ul class="check">'+by[g].map(x=>'<li class="'+(x.done?"done":"")+'">'+(checkable?'<input type="checkbox" id="ck-'+esc(x.id)+'" data-ck="'+esc(x.id)+'"'+(x.done?" checked":"")+' aria-label="'+esc(x.text)+'">':'')+'<span>'+esc(x.text)+'</span><button type="button" class="iconbtn" style="width:34px;height:34px;color:var(--faint)" data-act="'+act+'" data-id="'+esc(x.id)+'" aria-label="삭제">✕</button></li>').join("")+'</ul>').join("");
+}
+function drawPackEditor(){
+  $("pkTabs").innerHTML=PSETS.map(([k,l])=>'<button type="button" class="pchip" data-act="pkSet" data-set="'+k+'" aria-selected="'+(k===packSet)+'">'+l+'</button>').join("");
+  const list=S.pack[packSet]||[];
+  $("pkList").innerHTML=list.length?groupList(list,"pkDel",false):'<div class="empty">아직 항목이 없어요. 아래에서 추가해 보세요.</div>';
+  $("pkCount").textContent=list.length+"개";
+}
+function openPack(){packSet=packSet||"common";drawPackEditor();$("pkGroup").innerHTML=grpOpts("의류");$("dlgPack").showModal()}
+function openLoad(){
+  const t=S.trips[S.tripId];if(!t)return;
+  const m=parse(t.start).getMonth()+1;
+  ld.season=t.pack&&t.pack.season||(m>=4&&m<=9?"summer":"winter");ld.type=t.pack&&t.pack.type||"stay";drawLoad();$("dlgLoad").showModal();
+}
+const ld={season:"summer",type:"stay"};
+function drawLoad(){
+  const key=ld.season+"-"+ld.type,n=(S.pack.common||[]).length+(S.pack[key]||[]).length;
+  document.querySelectorAll("#dlgLoad [data-ld]").forEach(b=>b.setAttribute("aria-selected",String(ld[b.getAttribute("data-ld")]===b.getAttribute("data-v"))));
+  $("ldInfo").textContent="공통 "+(S.pack.common||[]).length+"개 + "+(ld.season==="summer"?"여름":"겨울")+" · "+(ld.type==="camp"?"캠핑":"숙박")+" "+(S.pack[key]||[]).length+"개 = 최대 "+n+"개";
+}
+function loadPackInto(t){
+  const key=ld.season+"-"+ld.type,have=new Set(t.checklist.map(x=>x.text.replace(/\s/g,"")));let n=0;
+  (S.pack.common||[]).concat(S.pack[key]||[]).forEach(x=>{const k=x.text.replace(/\s/g,"");if(have.has(k))return;have.add(k);t.checklist.push({id:newId("c"),text:x.text,g:x.g,done:false});n++});
+  t.pack={season:ld.season,type:ld.type};commit(t);toast(n?n+"개를 불러왔어요. 이 여행에 필요한 것을 더 추가해 보세요.":"이미 다 들어 있어요");
 }
 
 /* ---------- 입력 ---------- */
@@ -943,9 +1032,10 @@ $("fTrip").addEventListener("submit",e=>{
   Object.assign(t,{title,dest:$("tDest").value.trim(),start:s,end:en,memo:$("tMemo").value.trim()});
   S.trips[t.id]=t;S.view="trip";S.tripId=t.id;$("dlgTrip").close();commit(t);
 });
+$("tDel").textContent="휴지통으로";
 $("tDel").addEventListener("click",()=>{
   const id=ed.trip,t=S.trips[id];if(!t)return;$("dlgTrip").close();
-  ask("'"+t.title+"' 여행과 일정 "+t.items.length+"개가 모두 지워집니다. 가족 기기에서도 사라지며 되돌릴 수 없습니다.",()=>{delete S.trips[id];S.view="list";S.tripId=null;render();persist(id)});
+  ask("'"+t.title+"' 여행을 휴지통으로 옮깁니다. 설정 → 휴지통에서 언제든 되살릴 수 있어요.",()=>{t.deleted=true;t.deletedAt=Date.now();S.view="list";S.tripId=null;commit(t)},"휴지통으로 옮길까요?","옮기기");
 });
 function openItem(it){
   const t=S.trips[S.tripId];if(!t)return;const days=daysOf(t);
@@ -1036,6 +1126,13 @@ $("sInvite").addEventListener("click",()=>{
   else copy(link,"초대 링크를 복사했습니다. 가족에게 보내 주세요.");
 });
 $("sUpd").addEventListener("click",()=>checkUpdate(true));
+$("sPack").addEventListener("click",()=>{$("dlgSet").close();openPack()});
+$("sTrash").addEventListener("click",()=>{const del=Object.values(S.trips).filter(t=>t.deleted).sort((a,b)=>(b.deletedAt||0)-(a.deletedAt||0));
+  $("trashList").innerHTML=del.length?del.map(t=>'<li><span>'+esc(t.title)+' <span class="small muted num">'+esc(md(t.start))+'</span></span><button type="button" class="btn sm" data-act="restore" data-id="'+esc(t.id)+'">되살리기</button></li>').join(""):'<li><span class="muted small">휴지통이 비어 있어요.</span></li>'});
+$("pkAdd").addEventListener("click",()=>{const v=$("pkNew").value.trim();if(!v)return;(S.pack[packSet]=S.pack[packSet]||[]).push({id:newId("p"),text:v,g:$("pkGroup").value});$("pkNew").value="";savePack();drawPackEditor();$("pkNew").focus()});
+$("pkNew").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("pkAdd").click()}});
+$("pkReset").addEventListener("click",()=>{S.pack[packSet]=normPack(DEFAULT_PACK)[packSet];savePack();drawPackEditor();toast("처음 목록으로 되돌렸어요")});
+$("ldGo").addEventListener("click",()=>{const t=S.trips[S.tripId];$("dlgLoad").close();if(t)loadPackInto(t)});
 $("sTest").addEventListener("click",async()=>{
   const n=readSettings();if(!n)return;const out=$("sOut"),L=[];const say=s=>{L.push(s);out.textContent=L.join("\n")};
   const keep=S.cfg;S.cfg=Object.assign({},keep,n);routeCache.clear();wxCache.clear();
@@ -1064,10 +1161,14 @@ $("sImport").addEventListener("change",e=>{
 document.addEventListener("click",e=>{
   const c=e.target.closest("[data-close]");if(c){c.closest("dialog").close();return}
   if(e.target.closest("a"))return;
+  const ldb=e.target.closest("[data-ld]");if(ldb){ld[ldb.getAttribute("data-ld")]=ldb.getAttribute("data-v");drawLoad();return}
   const b=e.target.closest("[data-act]");if(!b)return;
   const a=b.getAttribute("data-act"),t=S.trips[S.tripId];
   if(a==="settings")openSettings();
   else if(a==="newTrip")openTrip(null);
+  else if(a==="pkSet"){packSet=b.getAttribute("data-set");drawPackEditor()}
+  else if(a==="pkDel"){const id=b.getAttribute("data-id");S.pack[packSet]=(S.pack[packSet]||[]).filter(x=>x.id!==id);savePack();drawPackEditor()}
+  else if(a==="restore"){const r=S.trips[b.getAttribute("data-id")];if(r){delete r.deleted;delete r.deletedAt;commit(r);$("sTrash").click();toast("'"+r.title+"'을(를) 되살렸어요")}}
   else if(a==="open"){S.view="trip";S.tripId=b.getAttribute("data-id");S.tab="plan";S.day=null;S.mapDay=null;render();window.scrollTo(0,0)}
   else if(a==="back"){S.view="list";S.tripId=null;render();window.scrollTo(0,0)}
   else if(!t)return;
@@ -1079,6 +1180,8 @@ document.addEventListener("click",e=>{
   else if(a==="mapDay"){S.mapDay=b.getAttribute("data-day");if(S.mapDay!=="all")S.day=S.mapDay;render()}
   else if(a==="newItem")openItem(null);
   else if(a==="editItem"){const id=b.getAttribute("data-id");openItem(t.items.filter(x=>x.id===id)[0])}
+  else if(a==="loadPack")openLoad();
+  else if(a==="editPack")openPack();
   else if(a==="delCheck"){const id=b.getAttribute("data-id");t.checklist=t.checklist.filter(x=>x.id!==id);commit(t)}
   else if(a==="share"){const text=shareText(t);if(navigator.share){navigator.share({title:t.title,text}).catch(()=>{})}else copy(text,"일정을 복사했습니다. 메신저에 붙여 넣으세요.")}
 });
@@ -1125,6 +1228,7 @@ window.addEventListener("pageshow",()=>checkUpdate());
 window.addEventListener("online",()=>checkUpdate());
 setTimeout(checkUpdate,800);
 setInterval(()=>{if(document.visibilityState==="visible")checkUpdate()},120000);
+try{if(sessionStorage.getItem("ft.moved")){sessionStorage.removeItem("ft.moved");setTimeout(()=>toast("가족 기록에 다시 연결했어요"),900)}}catch(e){}
 try{if(sessionStorage.getItem("ft.updated")===APP_VERSION){sessionStorage.removeItem("ft.updated");setTimeout(()=>toast("새 버전으로 업데이트했어요"),600)}}catch(e){}
 if(/[?&]v=/.test(location.search)&&!location.hash)history.replaceState(null,"",location.pathname);
 // 브라우저가 저장공간을 임의로 비우지 않도록 '영구 저장' 요청
