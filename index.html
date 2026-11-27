@@ -450,7 +450,7 @@ button.chip{border:0;cursor:pointer}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261127164923";
+const APP_VERSION="20261127223854";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -487,7 +487,10 @@ if(!S.cfg.js)S.cfg.js=DEFAULT_JS;
 // Firebase 웹 앱 구성: 클라이언트 코드에 넣도록 설계된 공개 식별값. 데이터 보호는 Firestore 보안 규칙과 가족 코드가 담당
 const DEFAULT_FB={apiKey:"AIzaSyB8GfkesvY09xAnonxWwF2gHEH_bIh8_-A",authDomain:"family-trip-13a34.firebaseapp.com",projectId:"family-trip-13a34",storageBucket:"family-trip-13a34.firebasestorage.app",messagingSenderId:"1093207520086",appId:"1:1093207520086:web:100f4dca7123662aec1cf7"};
 if(!S.cfg.fb)S.cfg.fb=DEFAULT_FB;
+{const uf=new URLSearchParams(location.search).get("f");
+  if(uf&&/^[A-Za-z0-9_-]{12,64}$/.test(uf)&&uf!==S.cfg.fam){S.cfg.fam=uf;S.cfg.synced=false}}
 if(!S.cfg.fam){S.cfg.fam="fam"+Date.now().toString(36)+Math.random().toString(36).slice(2,12);S.cfg.synced=false}
+const famPath=()=>location.pathname+(S.cfg.fam?"?f="+encodeURIComponent(S.cfg.fam):"");
 lsSet(LS_C,S.cfg);
 let col=null,metaRef=null, drawToken=0;
 
@@ -542,7 +545,7 @@ async function initCloud(){
     try{const uid=firebase.auth().currentUser.uid;db.collection("devices").doc(uid).set({fam:c.fam,lastSeen:Date.now(),ua:navigator.userAgent.slice(0,160),app:APP_VERSION,trips:Object.keys(S.trips).length},{merge:true}).catch(()=>{})}catch(e){}
     // 재연결 지시: 이 가족 코드를 다른 코드로 옮기라는 표시가 있으면 따라감(기록이 있는 원래 가족으로 복귀)
     metaRef.doc("redirect").onSnapshot(d=>{const to=d.exists&&d.data().to;
-      if(to&&typeof to==="string"&&to!==S.cfg.fam&&/^[A-Za-z0-9_-]{12,}$/.test(to)){S.cfg.fam=to;S.cfg.synced=false;lsSet(LS_C,S.cfg);try{sessionStorage.setItem("ft.moved","1")}catch(e){}location.reload()}},()=>{});
+      if(to&&typeof to==="string"&&to!==S.cfg.fam&&/^[A-Za-z0-9_-]{12,}$/.test(to)){S.cfg.fam=to;S.cfg.synced=false;lsSet(LS_C,S.cfg);try{sessionStorage.setItem("ft.moved","1")}catch(e){}location.replace(famPath())}},()=>{});
     // 기본 짐 목록(가족 공용)
     metaRef.doc("packing").onSnapshot(d=>{if(d.exists&&d.data().tpl){S.pack=normPack(d.data().tpl);lsSet(LS_P,S.pack);if($("dlgPack").open)drawPackEditor();if(S.view==="trip"&&S.tab==="check"){S.noAnim=true;render()}}},()=>{});
     let first=true;
@@ -1129,7 +1132,7 @@ function applySettings(n){
   const o=S.cfg,reload=o.js!==n.js||JSON.stringify(o.fb)!==JSON.stringify(n.fb)||o.fam!==n.fam;
   S.cfg=Object.assign({},n,{synced:(JSON.stringify(o.fb)===JSON.stringify(n.fb)&&o.fam===n.fam)?o.synced:false});
   lsSet(LS_C,S.cfg);routeCache.clear();wxCache.clear();
-  if(reload){location.reload();return}
+  if(reload){location.replace(famPath());return}
   render();
 }
 $("fSet").addEventListener("submit",e=>{e.preventDefault();const n=readSettings();if(!n)return;$("dlgSet").close();applySettings(n);toast("설정을 저장했습니다")});
@@ -1215,7 +1218,7 @@ Object.keys(S.trips).forEach(id=>{S.trips[id]=norm(S.trips[id],id)});
 function tryJoin(){
   const m=location.hash.match(/^#join=([A-Za-z0-9_-]+)$/);if(!m)return false;
   let n=null;try{n=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,"+").replace(/_/g,"/")))))}catch(e){}
-  history.replaceState(null,"",location.pathname);
+  history.replaceState(null,"",famPath());
   if(!n||typeof n!=="object"){toast("초대 링크가 올바르지 않습니다");return false}
   const clean={js:String(n.js||""),rest:String(n.rest||""),kma:String(n.kma||""),fb:n.fb&&typeof n.fb==="object"?n.fb:null,fam:String(n.fam||"").replace(/[^A-Za-z0-9_-]/g,"")};
   ask("가족 초대 링크의 설정(API 키와 가족 공유)을 이 기기에 저장합니다. 가족이 보낸 링크가 맞을 때만 진행하세요.",()=>applySettings(clean),"가족 설정을 받을까요?","저장");
@@ -1234,7 +1237,7 @@ async function checkUpdate(force){
       if(force&&j.version===APP_VERSION){toast("이미 최신 버전이에요")}
       if(j.version&&j.version!==APP_VERSION){
         try{sessionStorage.setItem("ft.updated",j.version)}catch(e){}
-        location.replace(location.pathname+"?v="+encodeURIComponent(j.version));return}}
+        location.replace(famPath()+(S.cfg.fam?"&":"?")+"v="+encodeURIComponent(j.version));return}}
   }catch(e){}
   updBusy=false;
 }
@@ -1247,7 +1250,7 @@ setTimeout(checkUpdate,800);
 setInterval(()=>{if(document.visibilityState==="visible")checkUpdate()},120000);
 try{if(sessionStorage.getItem("ft.moved")){sessionStorage.removeItem("ft.moved");setTimeout(()=>toast("가족 기록에 다시 연결했어요"),900)}}catch(e){}
 try{if(sessionStorage.getItem("ft.updated")===APP_VERSION){sessionStorage.removeItem("ft.updated");setTimeout(()=>toast("새 버전으로 업데이트했어요"),600)}}catch(e){}
-if(/[?&]v=/.test(location.search)&&!location.hash)history.replaceState(null,"",location.pathname);
+if(!location.hash)history.replaceState(null,"",famPath());
 // 브라우저가 저장공간을 임의로 비우지 않도록 '영구 저장' 요청
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persisted().then(p=>{if(!p)navigator.storage.persist()})}catch(e){}
 render();
