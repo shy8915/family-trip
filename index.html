@@ -254,6 +254,18 @@ pre:empty{display:none}
 .seg2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .seg2 .pchip{justify-content:center;padding:10px;font-size:.95rem;max-width:none}
 #dlgPack .days{gap:6px}
+
+/* 지도로 이동한 장소 강조 */
+.pin.focus{transform:rotate(-45deg) scale(1.35);box-shadow:0 0 0 6px rgba(28,105,212,.25),0 3px 10px rgba(0,0,0,.4)}
+@media (prefers-reduced-motion:no-preference){.pin.focus{animation:pinpulse 1.6s ease-in-out infinite}}
+@keyframes pinpulse{0%,100%{box-shadow:0 0 0 4px rgba(28,105,212,.30),0 3px 10px rgba(0,0,0,.4)}50%{box-shadow:0 0 0 12px rgba(28,105,212,0),0 3px 10px rgba(0,0,0,.4)}}
+.mapbubble{background:#fff;color:#17202a;border-radius:12px;padding:8px 11px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:2px;max-width:220px;font:500 12px/1.35 var(--font);white-space:normal}
+.mapbubble b{font-size:13px}
+.mapbubble span{color:#6b7380;font-size:11px}
+.mapbubble a{color:#1c69d4;font-weight:700;font-size:11.5px;margin-top:2px}
+.legend li[data-act]{cursor:pointer;border-radius:10px;margin:0 -6px;padding:3px 6px}
+.legend li.on{background:var(--accent-soft)}
+button.chip{border:0;cursor:pointer}
 /* 날씨 탭 */
 .wxplaces{padding:0 2px}
 .pchip{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 11px;font-size:.82rem;font-weight:600;color:var(--muted);max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -437,7 +449,7 @@ pre:empty{display:none}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261127091141";
+const APP_VERSION="20261127164753";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -856,7 +868,7 @@ function planView(t,days){
       h+='<li class="item k-'+k+'"><span class="t num">'+esc(it.time||"–")+'</span><span class="rail" data-n="'+(idx+1)+'"></span><div class="card" role="button" tabindex="0" data-act="editItem" data-id="'+esc(it.id)+'"><span class="kind">'+KIND[k]+nx+'</span><h3>'+esc(it.title)+'</h3>'+
         (it.addr?'<p class="addr">'+esc(it.addr)+'</p>':'')+(it.memo?'<p class="memo">'+esc(it.memo)+'</p>':'')+
         '<div class="foot">'+(it.cost?'<span class="chip num">'+won(it.cost)+'</span>':'')+'<span class="muted" data-wxi="'+esc(it.id)+'"></span>'+
-        '<a class="chip" href="'+(hasXY(it)?KM+"map/"+pt(it):KM+"search/"+nm(it.addr||it.title))+'" target="_blank" rel="noopener">'+ic("pin")+'지도</a></div></div></li>';
+        (hasXY(it)?'<button type="button" class="chip mapchip" data-act="focusMap" data-id="'+esc(it.id)+'">'+ic("pin")+'지도</button>':'<a class="chip" href="'+KM+"search/"+nm(it.addr||it.title)+'" target="_blank" rel="noopener">'+ic("pin")+'지도</a>')+'</div></div></li>';
     });
     h+='</ol>';
   }
@@ -887,7 +899,7 @@ function mapView(t,days){
   let h=chips(days,S.mapDay,"mapDay",true)+'<div class="mapwrap"><div id="map"></div><div class="mapsum" id="mapSum" hidden></div></div><div class="keyline"><span><i style="border-color:'+LINE.car+'"></i>자가용</span><span><i style="border-color:'+LINE.traffic+'"></i>대중교통</span><span><i style="border-color:'+LINE.walk+';border-top-style:dashed"></i>도보·미계산</span></div>',n=0;
   list.forEach(d=>{const items=itemsOn(t,d);if(!items.length)return;
     if(S.mapDay==="all")h+='<p class="group-label">'+(days.indexOf(d)+1)+'일차 '+md(d)+'</p>';
-    h+='<ul class="legend">'+items.map((it,i)=>{n++;const k=KIND[it.kind]?it.kind:"etc",m=MOVE[it.move]?it.move:"car";return (i&&hasXY(items[i-1])&&hasXY(it)?'<li class="lgleg"><span></span><span class="lgline"></span><span class="lgt" id="lg-'+esc(it.id)+'">'+ic(MIC[m])+MOVE[m]+' 계산 중</span></li>':'')+'<li class="k-'+k+'"><span class="dot">'+(i+1)+'</span><span class="num">'+esc(it.time||"–")+'</span><span style="overflow-wrap:anywhere">'+esc(it.title)+(hasXY(it)?'':' <span class="muted small">위치 없음</span>')+'</span></li>'}).join("")+'</ul>'});
+    h+='<ul class="legend">'+items.map((it,i)=>{n++;const k=KIND[it.kind]?it.kind:"etc",m=MOVE[it.move]?it.move:"car";return (i&&hasXY(items[i-1])&&hasXY(it)?'<li class="lgleg"><span></span><span class="lgline"></span><span class="lgt" id="lg-'+esc(it.id)+'">'+ic(MIC[m])+MOVE[m]+' 계산 중</span></li>':'')+'<li class="k-'+k+(it.id===S.focusId?' on':'')+'"'+(hasXY(it)?' data-act="focusMap" data-id="'+esc(it.id)+'" role="button" tabindex="0"':'')+'><span class="dot">'+(i+1)+'</span><span class="num">'+esc(it.time||"–")+'</span><span style="overflow-wrap:anywhere">'+esc(it.title)+(hasXY(it)?'':' <span class="muted small">위치 없음</span>')+'</span></li>'}).join("")+'</ul>'});
   if(!n)h+='<div class="empty">표시할 일정이 없습니다.</div>';
   return h;
 }
@@ -898,14 +910,16 @@ async function drawMap(t){
   try{k=await loadKakao()}catch(e){if(my===drawToken&&el.isConnected)el.innerHTML='<div class="empty" style="border:0">'+esc(e.message)+'<br>설정에서 카카오 JavaScript 키와 등록 도메인을 확인하세요.</div>';return}
   if(my!==drawToken||!el.isConnected)return;
   const map=new k.maps.Map(el,{center:new k.maps.LatLng(36.35,127.38),level:12});
-  const bounds=new k.maps.LatLngBounds();let any=false;
+  const bounds=new k.maps.LatLngBounds();let any=false,focPos=null;
   const line=(path,mode,solid)=>new k.maps.Polyline({map,path:path.map(p=>new k.maps.LatLng(p[0],p[1])),strokeWeight:5,strokeColor:LINE[mode]||LINE.walk,strokeOpacity:.85,strokeStyle:solid?"solid":"shortdash"});
   list.forEach(d=>{
     const items=itemsOn(t,d);let n=0,prev=null;
     items.forEach(it=>{n++;if(!hasXY(it))return;
       const pos=new k.maps.LatLng(it.lat,it.lng);bounds.extend(pos);any=true;
       const kk=KIND[it.kind]?it.kind:"etc";
-      new k.maps.CustomOverlay({map,position:pos,yAnchor:1.15,content:'<div class="pin k-'+kk+'" title="'+esc(it.title)+'"><span>'+n+'</span></div>'});
+      const foc=it.id===S.focusId;
+      new k.maps.CustomOverlay({map,position:pos,yAnchor:1.15,zIndex:foc?5:3,content:'<div class="pin k-'+kk+(foc?' focus':'')+'" title="'+esc(it.title)+'"><span>'+n+'</span></div>'});
+      if(foc){focPos=pos;new k.maps.CustomOverlay({map,position:pos,yAnchor:2.35,zIndex:6,content:'<div class="mapbubble"><b>'+esc(it.time?it.time+' ':'')+esc(it.title)+'</b>'+(it.addr?'<span>'+esc(it.addr)+'</span>':'')+'<a href="'+KM+'to/'+pt(it)+'" target="_blank" rel="noopener">카카오맵 길찾기</a></div>'})}
       if(prev){const a=prev,b=it,m=MOVE[b.move]?b.move:"car";
         const job=routeFor(a,b,m).then(r=>{if(my!==drawToken)return r;
           const path=r.ok&&r.path.length>1?r.path:[[a.lat,a.lng],[b.lat,b.lng]];
@@ -915,7 +929,8 @@ async function drawMap(t){
           return r});}
       prev=it});
   });
-  if(any)map.setBounds(bounds,40,40,40,40);
+  if(focPos){map.setLevel(4);map.setCenter(focPos)}
+  else if(any)map.setBounds(bounds,40,40,40,40);
 }
 function fillMapLegs(t){
   const my=drawToken,days=daysOf(t),list=S.mapDay==="all"?days:[S.mapDay],jobs=[];
@@ -1173,13 +1188,14 @@ document.addEventListener("click",e=>{
   else if(a==="back"){S.view="list";S.tripId=null;render();window.scrollTo(0,0)}
   else if(!t)return;
   else if(a==="editTrip")openTrip(t);
-  else if(a==="tab"){S.tab=b.getAttribute("data-tab");if(S.tab==="map")S.mapDay=S.day;render();window.scrollTo(0,0)}
+  else if(a==="tab"){S.tab=b.getAttribute("data-tab");S.focusId=null;if(S.tab==="map")S.mapDay=S.day;render();window.scrollTo(0,0)}
   else if(a==="day"){S.day=b.getAttribute("data-day");if(b.getAttribute("data-go"))S.tab="plan";render()}
   else if(a==="wxDay"){S.wxDay=b.getAttribute("data-day");S.day=S.wxDay;S.noAnim=false;render()}
   else if(a==="wxPlace"){S.wxPlace=b.getAttribute("data-id");render()}
-  else if(a==="mapDay"){S.mapDay=b.getAttribute("data-day");if(S.mapDay!=="all")S.day=S.mapDay;render()}
+  else if(a==="mapDay"){S.focusId=null;S.mapDay=b.getAttribute("data-day");if(S.mapDay!=="all")S.day=S.mapDay;render()}
   else if(a==="newItem")openItem(null);
   else if(a==="editItem"){const id=b.getAttribute("data-id");openItem(t.items.filter(x=>x.id===id)[0])}
+  else if(a==="focusMap"){const it=t.items.filter(x=>x.id===b.getAttribute("data-id"))[0];if(!it)return;S.focusId=it.id;S.tab="map";S.mapDay=it.date;S.day=it.date;render();window.scrollTo(0,0)}
   else if(a==="loadPack")openLoad();
   else if(a==="editPack")openPack();
   else if(a==="delCheck"){const id=b.getAttribute("data-id");t.checklist=t.checklist.filter(x=>x.id!==id);commit(t)}
