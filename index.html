@@ -450,7 +450,7 @@ button.chip{border:0;cursor:pointer}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261127223854";
+const APP_VERSION="20261127224423";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -537,7 +537,7 @@ async function initCloud(){
   try{
     const v="https://www.gstatic.com/firebasejs/10.12.2/";
     if(!window.firebase){await loadScript(v+"firebase-app-compat.js");await loadScript(v+"firebase-auth-compat.js");await loadScript(v+"firebase-firestore-compat.js")}
-    if(!firebase.apps.length)firebase.initializeApp(c.fb);
+    if(!firebase.apps.length){firebase.initializeApp(c.fb);try{firebase.firestore().settings({experimentalAutoDetectLongPolling:true,merge:true})}catch(e){}}
     await firebase.auth().signInAnonymously();
     const db=firebase.firestore(),fdoc=db.collection("families").doc(c.fam);
     col=fdoc.collection("trips");metaRef=fdoc.collection("meta");
@@ -554,14 +554,22 @@ async function initCloud(){
       if(first){first=false;
         if(!S.cfg.synced){Object.keys(S.trips).forEach(id=>{if(!m[id]){m[id]=S.trips[id];col.doc(id).set(JSON.parse(JSON.stringify(Object.assign({},S.trips[id],{id:null})))).catch(()=>{})}});S.cfg.synced=true;lsSet(LS_C,S.cfg)}
       }
-      setSync("가족 공유 중","on");
+      setSync("가족 공유 중","on");cloudTries=0;
       if(JSON.stringify(m)===JSON.stringify(S.trips))return;
       S.trips=m;saveLocal();
       if(S.tripId&&!S.trips[S.tripId]){S.view="list";S.tripId=null}
       render();
-    },e=>{col=null;setSync("가족 공유 오류","err");toast("가족 공유 연결이 끊겼습니다: "+(e&&e.code||""))});
-  }catch(e){col=null;setSync("가족 공유 오류","err");console.error(e)}
+    },e=>{col=null;cloudFail(e,"trips")});
+  }catch(e){col=null;cloudFail(e,"init")}
 }
+let cloudTries=0;
+function cloudFail(e,where){
+  const code=(e&&(e.code||e.name))||"unknown",msg=String(e&&e.message||e).slice(0,200);
+  try{const u=window.firebase&&firebase.auth&&firebase.auth().currentUser;if(u)firebase.firestore().collection("devices").doc(u.uid).set({lastError:{where,code,msg,at:Date.now(),try:cloudTries}},{merge:true}).catch(()=>{})}catch(x){}
+  if(cloudTries<4){cloudTries++;setSync("다시 연결 중");setTimeout(()=>initCloud(),[2000,5000,10000,20000][cloudTries-1]);return}
+  setSync("연결 안 됨 · 이 기기에 저장","err");toast("가족 공유에 연결하지 못했어요. 이 기기에는 저장되고, 연결되면 자동으로 맞춰져요.");
+}
+window.addEventListener("online",()=>{if(!col){cloudTries=0;initCloud()}});
 
 /* ---------- 카카오 ---------- */
 let kakaoP=null;
