@@ -247,6 +247,10 @@ pre:empty{display:none}
 .lgt b{color:var(--ink)}
 
 /* 짐 목록 */
+.pked li{gap:6px;padding:4px 6px}
+.pk-t{flex:1;min-width:0;border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 8px;font:inherit;color:var(--ink)}
+.pk-t:focus{border-color:var(--accent);background:var(--surface);outline:none}
+.pk-g{width:auto;max-width:96px;min-height:32px;height:32px;font-size:.78rem;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted)}
 .pall{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:14px 14px 10px;margin:4px 0 14px}
 .pall-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
 .pall-h b{display:block;font-size:1rem}.pall-h span{font-size:.78rem;color:var(--muted)}
@@ -434,10 +438,10 @@ button.chip{border:0;cursor:pointer}
 
 <dialog id="dlgPack"><form id="fPack" method="dialog" novalidate>
   <div class="row between"><h2>기본 짐 목록</h2><span class="small muted" id="pkCount"></span></div>
-  <p class="small muted">여기 적어 둔 목록을 여행마다 불러올 수 있어요. 가족 모두 같은 목록을 써요.</p>
+  <p class="small muted">이름을 눌러 바로 고치고, 오른쪽에서 분류를 바꿀 수 있어요. 여러 개는 쉼표(,)로 한 번에 추가돼요. 가족 모두 같은 목록을 써요.</p>
   <div class="days" id="pkTabs" style="flex-wrap:wrap"></div>
   <div id="pkList" style="max-height:46vh;overflow:auto"></div>
-  <div class="addrow"><select id="pkGroup" aria-label="분류"></select><input id="pkNew" maxlength="60" placeholder="항목 추가" aria-label="항목 추가"><button type="button" class="btn primary" id="pkAdd">추가</button></div>
+  <div class="addrow"><select id="pkGroup" aria-label="분류"></select><input id="pkNew" maxlength="60" placeholder="예: 수건, 슬리퍼, 우산" aria-label="항목 추가"><button type="button" class="btn primary" id="pkAdd">추가</button></div>
   <div class="row between"><button type="button" class="btn ghost small" id="pkReset">처음 목록으로</button><button type="button" class="btn" data-close>닫기</button></div>
 </form></dialog>
 
@@ -459,7 +463,7 @@ button.chip{border:0;cursor:pointer}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261202085135";
+const APP_VERSION="20261202085505";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -1055,7 +1059,8 @@ function groupList(items,act,checkable){
 function drawPackEditor(){
   $("pkTabs").innerHTML=PSETS.map(([k,l])=>'<button type="button" class="pchip" data-act="pkSet" data-set="'+k+'" aria-selected="'+(k===packSet)+'">'+l+'</button>').join("");
   const list=S.pack[packSet]||[];
-  $("pkList").innerHTML=list.length?groupList(list,"pkDel",false):'<div class="empty">아직 항목이 없어요. 아래에서 추가해 보세요.</div>';
+  const by={};list.forEach(x=>{const g=x.g||"서류·기타";(by[g]=by[g]||[]).push(x)});
+  $("pkList").innerHTML=list.length?PGROUPS.concat(Object.keys(by).filter(g=>PGROUPS.indexOf(g)<0)).filter(g=>by[g]).map(g=>'<p class="pgroup">'+esc(g)+' <span>'+by[g].length+'</span></p><ul class="check pked">'+by[g].map(x=>'<li><input class="pk-t" data-pk-t="'+esc(x.id)+'" value="'+esc(x.text)+'" maxlength="60" aria-label="항목 이름"><select class="pk-g" data-pk-g="'+esc(x.id)+'" aria-label="분류">'+grpOpts(x.g||"서류·기타")+'</select><button type="button" class="iconbtn" style="width:34px;height:34px;color:var(--faint)" data-act="pkDel" data-id="'+esc(x.id)+'" aria-label="삭제">✕</button></li>').join("")+'</ul>').join(""):'<div class="empty">아직 항목이 없어요. 아래에서 추가해 보세요.</div>';
   $("pkCount").textContent=list.length+"개";
 }
 function openPack(){packSet=packSet||"common";drawPackEditor();$("pkGroup").innerHTML=grpOpts("의류");$("dlgPack").showModal()}
@@ -1206,7 +1211,14 @@ $("sUpd").addEventListener("click",()=>checkUpdate(true));
 $("sPack").addEventListener("click",()=>{$("dlgSet").close();openPack()});
 $("sTrash").addEventListener("click",()=>{const del=Object.values(S.trips).filter(t=>t.deleted).sort((a,b)=>(b.deletedAt||0)-(a.deletedAt||0));
   $("trashList").innerHTML=del.length?del.map(t=>'<li><span>'+esc(t.title)+' <span class="small muted num">'+esc(md(t.start))+'</span></span><button type="button" class="btn sm" data-act="restore" data-id="'+esc(t.id)+'">되살리기</button></li>').join(""):'<li><span class="muted small">휴지통이 비어 있어요.</span></li>'});
-$("pkAdd").addEventListener("click",()=>{const v=$("pkNew").value.trim();if(!v)return;(S.pack[packSet]=S.pack[packSet]||[]).push({id:newId("p"),text:v,g:$("pkGroup").value});$("pkNew").value="";savePack();drawPackEditor();$("pkNew").focus()});
+$("pkAdd").addEventListener("click",()=>{const vs=$("pkNew").value.split(/[,，\n]/).map(x=>x.trim()).filter(Boolean);if(!vs.length)return;const L=(S.pack[packSet]=S.pack[packSet]||[]),have=new Set(L.map(x=>x.text.replace(/\s/g,"")));let n=0;vs.forEach(v=>{if(have.has(v.replace(/\s/g,"")))return;have.add(v.replace(/\s/g,""));L.push({id:newId("p"),text:v.slice(0,60),g:$("pkGroup").value});n++});if(n>1)toast(n+"개를 추가했어요");$("pkNew").value="";savePack();drawPackEditor();$("pkNew").focus()});
+$("pkList").addEventListener("change",e=>{
+  const el=e.target,L=S.pack[packSet]||[];
+  const tid=el.getAttribute("data-pk-t"),gid=el.getAttribute("data-pk-g");
+  if(tid){const x=L.filter(y=>y.id===tid)[0];if(!x)return;const v=el.value.trim();if(!v){el.value=x.text;return}if(v===x.text)return;x.text=v.slice(0,60);savePack();toast("고쳤어요")}
+  else if(gid){const x=L.filter(y=>y.id===gid)[0];if(!x)return;x.g=el.value;savePack();drawPackEditor();toast("'"+x.text+"' → "+x.g)}
+});
+$("pkList").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.getAttribute("data-pk-t")){e.preventDefault();e.target.blur()}});
 $("pkNew").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("pkAdd").click()}});
 $("pkReset").addEventListener("click",()=>{S.pack[packSet]=normPack(DEFAULT_PACK)[packSet];savePack();drawPackEditor();toast("처음 목록으로 되돌렸어요")});
 $("ldGo").addEventListener("click",()=>{const t=S.trips[S.tripId];$("dlgLoad").close();if(t)loadPackInto(t)});
