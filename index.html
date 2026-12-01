@@ -247,6 +247,15 @@ pre:empty{display:none}
 .lgt b{color:var(--ink)}
 
 /* 짐 목록 */
+.pall{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:14px 14px 10px;margin:4px 0 14px}
+.pall-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.pall-h b{display:block;font-size:1rem}.pall-h span{font-size:.78rem;color:var(--muted)}
+.pall-g{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.pall-g em{font-style:normal;font-size:.74rem;font-weight:700;color:var(--muted);width:100%;margin-bottom:1px}
+.ptag{font-size:.82rem;padding:3px 9px;border-radius:999px;background:var(--bg,#f3f2ee);border:1px solid var(--line);color:var(--ink);line-height:1.4}
+.ptag.ok{background:color-mix(in srgb,var(--accent) 12%,transparent);border-color:transparent;color:var(--accent)}
+.ptag.off{color:var(--faint);text-decoration:line-through;background:transparent;border-style:dashed;cursor:pointer}
+.pall-n{font-size:.74rem;color:var(--faint);margin:6px 0 0}
 .pgroup{display:flex;justify-content:space-between;font-size:.78rem;font-weight:700;color:var(--muted);margin:6px 4px -6px}
 .pgroup span{font-weight:500;color:var(--faint)}
 .addrow{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center}
@@ -450,7 +459,7 @@ button.chip{border:0;cursor:pointer}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261202084739";
+const APP_VERSION="20261202085135";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -499,7 +508,7 @@ function saveFamEverywhere(f){
   if(!f||!FAMRE.test(f))return;
   try{document.cookie="ft_fam="+f+"; max-age=34560000; path=/; SameSite=Lax; Secure"}catch(e){}
   try{const r=indexedDB.open("ft-keep",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>{try{const tx=r.result.transaction("kv","readwrite");tx.objectStore("kv").put(f,"fam")}catch(e){}}}catch(e){}
-  try{caches.open("ft-keep").then(c=>c.put("fam",new Response(f)))}catch(e){}
+  try{caches.open("ft-keep").then(c=>c.put("fam",new Response(f))).catch(()=>{})}catch(e){}
 }
 function findFamBackup(){return new Promise(res=>{let done=false;const ok=v=>{if(!done&&v&&FAMRE.test(v)){done=true;res(v)}};
   try{const r=indexedDB.open("ft-keep",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>{try{const q=r.result.transaction("kv").objectStore("kv").get("fam");q.onsuccess=()=>ok(q.result)}catch(e){}}}catch(e){}
@@ -979,10 +988,21 @@ function allView(t,days){
   return h;
 }
 function checkView(t){
-  const c=t.checklist||[],done=c.filter(x=>x.done).length;
-  let h='<div class="sec"><h2>준비물</h2><span class="num">'+(c.length?done+' / '+c.length+' 챙김':'')+'</span></div>';
+  const all=t.checklist||[],c=all.filter(x=>!x.removed),done=c.filter(x=>x.done).length;
+  let h='';
+  if(all.length){
+    const by={};all.forEach(x=>{const g=x.g||"서류·기타";(by[g]=by[g]||[]).push(x)});
+    const rm=all.length-c.length;
+    h+='<section class="pall"><div class="pall-h"><div><b>내가 고른 준비물 전체</b><span class="num">'+all.length+'개'+(done?' · 챙김 '+done:'')+(rm?' · 뺀 것 '+rm:'')+'</span></div><button class="btn sm" data-act="copyPack">목록 복사</button></div>'+
+      PGROUPS.concat(Object.keys(by).filter(g=>PGROUPS.indexOf(g)<0)).filter(g=>by[g]).map(g=>'<div class="pall-g"><em>'+g+'</em>'+by[g].map(x=>x.removed
+        ?'<button class="ptag off" data-act="unremoveCheck" data-id="'+esc(x.id)+'" title="눌러서 다시 넣기">'+esc(x.text)+'</button>'
+        :'<span class="ptag'+(x.done?' ok':'')+'">'+(x.done?'✓ ':'')+esc(x.text)+'</span>').join("")+'</div>').join("")+
+      (rm?'<p class="pall-n">흐린 글씨는 아래 목록에서 뺀 것이에요. 누르면 다시 넣어요.</p>':'')+'</section>';
+  }
+  h+='<div class="sec"><h2>챙길 목록</h2><span class="num">'+(c.length?done+' / '+c.length+' 챙김':'')+'</span></div>';
   h+='<div class="row" style="gap:8px"><button class="btn primary grow" data-act="loadPack">'+ic("list")+'기본 짐 불러오기'+(t.pack?' <span class="small" style="opacity:.8">('+(t.pack.season==="summer"?"여름":"겨울")+'·'+(t.pack.type==="camp"?"캠핑":"숙박")+')</span>':'')+'</button><button class="btn" data-act="editPack">기본 목록 편집</button></div>';
   if(c.length)h+='<div class="progress"><i style="width:'+Math.round(done/c.length*100)+'%"></i></div>'+groupList(c,"delCheck",true);
+  else if(all.length)h+='<div class="empty">챙길 목록을 모두 정리했어요.<br>고른 준비물 전체는 맨 위에서 볼 수 있어요.</div>';
   else h+='<div class="empty">아직 챙길 짐이 없어요.<br><b>기본 짐 불러오기</b>로 한 번에 채우고,<br>이 여행에만 필요한 건 아래에서 더해 보세요.</div>';
   return h+'<form id="fCheck" class="addrow"><select id="ckGroup" aria-label="분류">'+grpOpts(S.lastGroup||"서류·기타")+'</select><input id="ckNew" maxlength="60" placeholder="예: 아이 장화" aria-label="준비물 추가"><button class="btn primary">추가</button></form>';
 }
@@ -1242,7 +1262,10 @@ document.addEventListener("click",e=>{
   else if(a==="focusMap"){const it=t.items.filter(x=>x.id===b.getAttribute("data-id"))[0];if(!it)return;S.focusId=it.id;S.tab="map";S.mapDay=it.date;S.day=it.date;render();window.scrollTo(0,0)}
   else if(a==="loadPack")openLoad();
   else if(a==="editPack")openPack();
-  else if(a==="delCheck"){const id=b.getAttribute("data-id");t.checklist=t.checklist.filter(x=>x.id!==id);commit(t)}
+  else if(a==="delCheck"){const x=t.checklist.filter(y=>y.id===b.getAttribute("data-id"))[0];if(x){x.removed=true;x.removedAt=Date.now();commit(t);toast("아래 목록에서 뺐어요. 맨 위 전체 목록에는 남아 있어요")}}
+  else if(a==="unremoveCheck"){const x=t.checklist.filter(y=>y.id===b.getAttribute("data-id"))[0];if(x){delete x.removed;delete x.removedAt;commit(t);toast("'"+x.text+"'을(를) 다시 넣었어요")}}
+  else if(a==="copyPack"){const by={};t.checklist.forEach(x=>{const g=x.g||"서류·기타";(by[g]=by[g]||[]).push(x)});
+    copy(["["+t.title+" 준비물]"].concat(PGROUPS.concat(Object.keys(by).filter(g=>PGROUPS.indexOf(g)<0)).filter(g=>by[g]).map(g=>"■ "+g+": "+by[g].map(x=>x.text+(x.done?"(✓)":"")).join(", "))).join("\n"),"준비물 전체 목록을 복사했어요")}
   else if(a==="share"){const text=shareText(t);if(navigator.share){navigator.share({title:t.title,text}).catch(()=>{})}else copy(text,"일정을 복사했습니다. 메신저에 붙여 넣으세요.")}
 });
 document.addEventListener("change",e=>{
