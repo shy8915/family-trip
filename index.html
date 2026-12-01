@@ -450,7 +450,7 @@ button.chip{border:0;cursor:pointer}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261127224423";
+const APP_VERSION="20261202084739";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -489,9 +489,23 @@ const DEFAULT_FB={apiKey:"AIzaSyB8GfkesvY09xAnonxWwF2gHEH_bIh8_-A",authDomain:"f
 if(!S.cfg.fb)S.cfg.fb=DEFAULT_FB;
 {const uf=new URLSearchParams(location.search).get("f");
   if(uf&&/^[A-Za-z0-9_-]{12,64}$/.test(uf)&&uf!==S.cfg.fam){S.cfg.fam=uf;S.cfg.synced=false}}
-if(!S.cfg.fam){S.cfg.fam="fam"+Date.now().toString(36)+Math.random().toString(36).slice(2,12);S.cfg.synced=false}
+// 가족 코드 예비 보관: 쿠키에서도 찾아봄(로컬 저장소만 지워진 경우 대비)
+const FAMRE=/^[A-Za-z0-9_-]{12,64}$/;
+if(!S.cfg.fam){const m=document.cookie.match(/(?:^|; )ft_fam=([A-Za-z0-9_-]{12,64})/);if(m){S.cfg.fam=m[1];S.cfg.synced=false}}
+// 가족 코드가 전혀 없으면 새 빈 기록을 몰래 만들지 않고 '가족 기록 연결' 화면을 보여 줌(기록이 사라진 것처럼 보이는 문제의 근본 원인 차단)
+S.needFam=!S.cfg.fam;
 const famPath=()=>location.pathname+(S.cfg.fam?"?f="+encodeURIComponent(S.cfg.fam):"");
-lsSet(LS_C,S.cfg);
+function saveFamEverywhere(f){
+  if(!f||!FAMRE.test(f))return;
+  try{document.cookie="ft_fam="+f+"; max-age=34560000; path=/; SameSite=Lax; Secure"}catch(e){}
+  try{const r=indexedDB.open("ft-keep",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>{try{const tx=r.result.transaction("kv","readwrite");tx.objectStore("kv").put(f,"fam")}catch(e){}}}catch(e){}
+  try{caches.open("ft-keep").then(c=>c.put("fam",new Response(f)))}catch(e){}
+}
+function findFamBackup(){return new Promise(res=>{let done=false;const ok=v=>{if(!done&&v&&FAMRE.test(v)){done=true;res(v)}};
+  try{const r=indexedDB.open("ft-keep",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>{try{const q=r.result.transaction("kv").objectStore("kv").get("fam");q.onsuccess=()=>ok(q.result)}catch(e){}}}catch(e){}
+  try{caches.open("ft-keep").then(c=>c.match("fam")).then(x=>x&&x.text()).then(ok).catch(()=>{})}catch(e){}
+  setTimeout(()=>{if(!done){done=true;res(null)}},1500)})}
+if(S.cfg.fam){lsSet(LS_C,S.cfg);saveFamEverywhere(S.cfg.fam)}
 let col=null,metaRef=null, drawToken=0;
 
 /* ---------- 도우미 ---------- */
@@ -832,6 +846,7 @@ function render(){
   else if(S.tab==="plan"){fab.hidden=false;fab.setAttribute("data-act","newItem");fab.innerHTML=ic("plus")+"일정"}
   else fab.hidden=true;
   const v=$("view");
+  if(S.needFam){fab.hidden=true;$("sync").style.display="none";v.innerHTML=connectView();S.noAnim=false;return}
   if(inTrip){v.innerHTML=tripView(t);after(t)}else v.innerHTML=listView();
   if(!S.noAnim){let i=0;v.querySelectorAll(".greet,.hero,.head,.weather,.trip,.card,.leg,.ov-day,.stat,.legend,.check,.sec,.empty,#map").forEach(e=>{e.classList.add("rise");e.style.animationDelay=Math.min(i++,14)*35+"ms"})}
   S.noAnim=false;
@@ -1136,6 +1151,21 @@ function readSettings(){
   if(fb&&fam.length<12){$("sErr").textContent="가족 코드는 12자 이상의 영문·숫자로 정해 주세요. 비워 두면 자동으로 만듭니다.";return null}
   return {js:$("sJs").value.trim()||DEFAULT_JS,rest:$("sRest").value.trim(),kma:$("sKma").value.trim(),fb:fb||null,fam};
 }
+function famFromText(x){x=String(x||"").trim();if(!x)return null;
+  let m=x.match(/[?&]f=([A-Za-z0-9_-]{12,64})/);if(m)return m[1];
+  m=x.match(/#join=([A-Za-z0-9_-]+)/);if(m){try{const n=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,"+").replace(/_/g,"/")))));if(n&&FAMRE.test(String(n.fam||"")))return n.fam}catch(e){}}
+  return FAMRE.test(x)?x:null}
+function connectFam(f){S.cfg.fam=f;S.cfg.synced=false;lsSet(LS_C,S.cfg);saveFamEverywhere(f);try{sessionStorage.setItem("ft.moved","1")}catch(e){}location.replace(famPath())}
+function connectView(){
+  return '<div class="greet"><p>가족 기록 연결</p><h1>우리 가족 여행 기록을 불러올게요</h1></div>'+
+  '<div class="empty" style="text-align:left">이 폰에 가족 기록 연결 정보가 없어요. 휴대폰 정리나 브라우저 데이터 삭제로 지워졌을 수 있어요. <b>여행 기록은 서버에 안전하게 남아 있어요.</b><br><br>'+
+  '<b>방법 1.</b> 카카오톡으로 받은 가족 링크를 이 폰에서 다시 눌러 주세요.<br><br>'+
+  '<b>방법 2.</b> 그 링크를 길게 눌러 복사한 뒤 아래에 붙여 넣으세요.'+
+  '<input id="joinIn" type="url" inputmode="url" placeholder="가족 링크 붙여 넣기" style="width:100%;margin:12px 0 8px" autocomplete="off">'+
+  '<button class="btn primary" data-act="joinGo" style="width:100%">가족 기록 연결하기</button>'+
+  '<p class="small" id="joinErr" style="color:var(--danger,#d33);min-height:1.2em;margin:6px 0 0"></p></div>'+
+  '<div style="text-align:center;margin-top:18px"><button class="btn ghost small" data-act="joinNew">처음 쓰는 가족이에요 · 새로 시작</button></div>';
+}
 function applySettings(n){
   const o=S.cfg,reload=o.js!==n.js||JSON.stringify(o.fb)!==JSON.stringify(n.fb)||o.fam!==n.fam;
   S.cfg=Object.assign({},n,{synced:(JSON.stringify(o.fb)===JSON.stringify(n.fb)&&o.fam===n.fam)?o.synced:false});
@@ -1195,6 +1225,8 @@ document.addEventListener("click",e=>{
   else if(a==="newTrip")openTrip(null);
   else if(a==="pkSet"){packSet=b.getAttribute("data-set");drawPackEditor()}
   else if(a==="pkDel"){const id=b.getAttribute("data-id");S.pack[packSet]=(S.pack[packSet]||[]).filter(x=>x.id!==id);savePack();drawPackEditor()}
+  else if(a==="joinGo"){const f=famFromText($("joinIn").value);if(!f){$("joinErr").textContent="가족 링크를 찾지 못했어요. 카톡의 링크를 그대로 붙여 넣어 주세요.";return}connectFam(f)}
+  else if(a==="joinNew"){ask("기존 가족 기록과 연결되지 않은 새 빈 기록을 만듭니다. 가족이 이미 쓰고 있다면 '취소'를 누르고 가족 링크로 연결하세요.",()=>connectFam("fam"+Date.now().toString(36)+Math.random().toString(36).slice(2,12)),"새로 시작할까요?","새로 시작")}
   else if(a==="restore"){const r=S.trips[b.getAttribute("data-id")];if(r){delete r.deleted;delete r.deletedAt;commit(r);$("sTrash").click();toast("'"+r.title+"'을(를) 되살렸어요")}}
   else if(a==="open"){S.view="trip";S.tripId=b.getAttribute("data-id");S.tab="plan";S.day=null;S.mapDay=null;render();window.scrollTo(0,0)}
   else if(a==="back"){S.view="list";S.tripId=null;render();window.scrollTo(0,0)}
@@ -1262,8 +1294,9 @@ if(!location.hash)history.replaceState(null,"",famPath());
 // 브라우저가 저장공간을 임의로 비우지 않도록 '영구 저장' 요청
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persisted().then(p=>{if(!p)navigator.storage.persist()})}catch(e){}
 render();
-tryJoin();
-initCloud();
+if(S.needFam){
+  if(!tryJoin())findFamBackup().then(f=>{if(f&&!S.cfg.fam)connectFam(f)});
+}else{tryJoin();initCloud()}
 })();
 </script>
 </body>
