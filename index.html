@@ -251,6 +251,7 @@ pre:empty{display:none}
 .pk-t{flex:1;min-width:0;border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 8px;font:inherit;color:var(--ink)}
 .pk-t:focus{border-color:var(--accent);background:var(--surface);outline:none}
 .pk-g{width:auto;max-width:96px;min-height:32px;height:32px;font-size:.78rem;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted)}
+.ldprev{display:flex;flex-wrap:wrap;gap:5px;max-height:30vh;overflow:auto;margin:-4px 0 12px}
 .pall{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:14px 14px 10px;margin:4px 0 14px}
 .pall-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
 .pall-h b{display:block;font-size:1rem}.pall-h span{font-size:.78rem;color:var(--muted)}
@@ -447,10 +448,10 @@ button.chip{border:0;cursor:pointer}
 
 <dialog id="dlgLoad"><form method="dialog" novalidate>
   <h2>기본 짐 불러오기</h2>
-  <p class="small muted">계절과 여행 종류를 고르면 공통 목록과 함께 이 여행 준비물에 넣어 드려요. 이미 있는 건 빼고 넣어요.</p>
+  <p class="small muted">지금의 <b>기본 짐 목록 그대로</b> 이 여행 준비물을 맞춰요. 기본 목록에서 고치거나 뺀 것도 반영되고, 이 여행에서 직접 추가한 것과 챙김 표시는 그대로 남아요.</p>
   <label>계절</label><div class="seg2"><button type="button" class="pchip" data-ld="season" data-v="summer">☀︎ 여름</button><button type="button" class="pchip" data-ld="season" data-v="winter">❄︎ 겨울</button></div>
   <label>여행 종류</label><div class="seg2"><button type="button" class="pchip" data-ld="type" data-v="stay">숙박</button><button type="button" class="pchip" data-ld="type" data-v="camp">캠핑</button></div>
-  <p class="small" id="ldInfo"></p>
+  <p class="small" id="ldInfo"></p><div id="ldPrev" class="ldprev"></div>
   <div class="row between"><button type="button" class="btn ghost" data-close>취소</button><button type="button" class="btn primary" id="ldGo">불러오기</button></div>
 </form></dialog>
 
@@ -463,7 +464,7 @@ button.chip{border:0;cursor:pointer}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261202085505";
+const APP_VERSION="20261202090059";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -1016,7 +1017,7 @@ function after(t){
   else if(S.tab==="map"){drawMap(t);fillMapLegs(t)}
   else if(S.tab==="wx")drawWx(t);
   const f=$("fCheck");
-  if(f)f.addEventListener("submit",e=>{e.preventDefault();const v=$("ckNew").value.trim();if(!v)return;S.lastGroup=$("ckGroup").value;t.checklist.push({id:newId("c"),text:v,g:S.lastGroup,done:false});commit(t);const n=$("ckNew");if(n)n.focus()});
+  if(f)f.addEventListener("submit",e=>{e.preventDefault();const v=$("ckNew").value.trim();if(!v)return;S.lastGroup=$("ckGroup").value;t.checklist.push({id:newId("c"),text:v,g:S.lastGroup,done:false,custom:true});commit(t);const n=$("ckNew");if(n)n.focus()});
 }
 function commit(t){t.updatedAt=Date.now();S.noAnim=true;render();persist(t.id)}
 
@@ -1071,14 +1072,28 @@ function openLoad(){
 }
 const ld={season:"summer",type:"stay"};
 function drawLoad(){
-  const key=ld.season+"-"+ld.type,n=(S.pack.common||[]).length+(S.pack[key]||[]).length;
+  const key=ld.season+"-"+ld.type,L=(S.pack.common||[]).concat(S.pack[key]||[]);
   document.querySelectorAll("#dlgLoad [data-ld]").forEach(b=>b.setAttribute("aria-selected",String(ld[b.getAttribute("data-ld")]===b.getAttribute("data-v"))));
-  $("ldInfo").textContent="공통 "+(S.pack.common||[]).length+"개 + "+(ld.season==="summer"?"여름":"겨울")+" · "+(ld.type==="camp"?"캠핑":"숙박")+" "+(S.pack[key]||[]).length+"개 = 최대 "+n+"개";
+  $("ldInfo").textContent="공통 "+(S.pack.common||[]).length+"개 + "+(ld.season==="summer"?"여름":"겨울")+" · "+(ld.type==="camp"?"캠핑":"숙박")+" "+(S.pack[key]||[]).length+"개, 이렇게 들어가요";
+  $("ldPrev").innerHTML=L.map(x=>'<span class="ptag">'+esc(x.text)+'</span>').join("");
 }
+const nk=s=>String(s||"").replace(/\s/g,"");
+// 기본 짐 목록과 여행 준비물을 맞춤: 기본 목록에서 온 항목은 지금 목록 그대로(이름·분류 수정, 삭제 반영), 직접 추가한 항목은 유지
 function loadPackInto(t){
-  const key=ld.season+"-"+ld.type,have=new Set(t.checklist.map(x=>x.text.replace(/\s/g,"")));let n=0;
-  (S.pack.common||[]).concat(S.pack[key]||[]).forEach(x=>{const k=x.text.replace(/\s/g,"");if(have.has(k))return;have.add(k);t.checklist.push({id:newId("c"),text:x.text,g:x.g,done:false});n++});
-  t.pack={season:ld.season,type:ld.type};commit(t);toast(n?n+"개를 불러왔어요. 이 여행에 필요한 것을 더 추가해 보세요.":"이미 다 들어 있어요");
+  const key=ld.season+"-"+ld.type,tpl=(S.pack.common||[]).concat(S.pack[key]||[]);
+  const anyTpl=new Set();PSETS.forEach(([k])=>{(S.pack[k]||[]).concat(DEFAULT_PACK[k]||[]).forEach(x=>anyTpl.add(nk(x.text)))});
+  const old=t.checklist||[],bySrc={},byText={};old.forEach(x=>{if(x.src)bySrc[x.src]=x;byText[nk(x.text)]=byText[nk(x.text)]||x});
+  const fromTpl=x=>!x.custom&&(x.src||anyTpl.has(nk(x.text)));
+  const keep=old.filter(x=>!fromTpl(x)),keepK=new Set(keep.map(x=>nk(x.text)));
+  const used=new Set(),out=[];let add=0;
+  tpl.forEach(x=>{const k=nk(x.text);if(keepK.has(k)||used.has(k))return;used.add(k);
+    const m=bySrc[x.id]||(byText[k]&&fromTpl(byText[k])?byText[k]:null);
+    if(!m)add++;
+    const it={id:m?m.id:newId("c"),text:x.text,g:x.g,src:x.id,done:!!(m&&m.done)};if(m&&m.removed){it.removed=true;it.removedAt=m.removedAt}
+    out.push(it)});
+  const gone=old.filter(fromTpl).filter(x=>!out.some(y=>y.id===x.id)).length;
+  t.checklist=out.concat(keep);t.pack={season:ld.season,type:ld.type};commit(t);
+  toast("기본 목록대로 맞췄어요"+(add?" · 새로 "+add+"개":"")+(gone?" · 빠진 "+gone+"개 정리":""));
 }
 
 /* ---------- 입력 ---------- */
