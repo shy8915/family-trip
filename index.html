@@ -251,6 +251,14 @@ pre:empty{display:none}
 .pk-t{flex:1;min-width:0;border:1px solid transparent;background:transparent;border-radius:8px;padding:6px 8px;font:inherit;color:var(--ink)}
 .pk-t:focus{border-color:var(--accent);background:var(--surface);outline:none}
 .pk-g{width:auto;max-width:96px;min-height:32px;height:32px;font-size:.78rem;padding:4px 6px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted)}
+.pnote{font-size:.83rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;background:#fff8e1;color:#5b4a16;border-radius:10px;padding:8px 10px;margin:4px 0 2px;cursor:pointer;position:relative}
+.pnote.clip{max-height:7.2em;overflow:hidden}
+.pnote.clip::after{content:"더 보기";position:absolute;right:0;bottom:0;padding:2px 10px 2px 28px;background:linear-gradient(90deg,transparent,#fff8e1 40%);font-weight:700;color:#8a6d12}
+.pnote a{color:var(--accent);text-decoration:underline}
+@media (prefers-color-scheme:dark){.pnote{background:#3a3220;color:#f1e3b5}.pnote.clip::after{background:linear-gradient(90deg,transparent,#3a3220 40%);color:#f1d27a}}
+button.chip.notechip{color:#8a6d12;background:#fff3cc}button.chip.notechip.on{background:#ffe9a8}
+.ntags{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+#nText{width:100%;min-height:42vh;font:inherit;line-height:1.55}
 .ldprev{display:flex;flex-wrap:wrap;gap:5px;max-height:30vh;overflow:auto;margin:-4px 0 12px}
 .pall{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:14px 14px 10px;margin:4px 0 14px}
 .pall-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
@@ -399,7 +407,7 @@ button.chip{border:0;cursor:pointer}
     </select></label>
   </div>
   <label>예상 비용 (원)<input id="iCost" type="number" min="0" step="1000" inputmode="numeric"></label>
-  <label>메모<textarea id="iMemo" maxlength="500" placeholder="예약 시간, 입장료, 주차 등"></textarea></label>
+  <label>장소 메모<textarea id="iMemo" maxlength="3000" placeholder="입장료, 운영시간, 체험, 주차, 특이사항 등"></textarea></label>
   <p class="err" id="iErr"></p>
   <div class="row between">
     <button type="button" class="btn danger" id="iDel">삭제</button>
@@ -455,6 +463,22 @@ button.chip{border:0;cursor:pointer}
   <div class="row between"><button type="button" class="btn ghost" data-close>취소</button><button type="button" class="btn primary" id="ldGo">불러오기</button></div>
 </form></dialog>
 
+<dialog id="dlgNote"><form id="fNote" method="dialog" novalidate>
+  <div class="row between"><h2>장소 메모</h2><span class="small muted num" id="nCount"></span></div>
+  <p class="small muted" id="nPlace" style="margin-top:-6px"></p>
+  <div class="ntags">
+    <button type="button" class="pchip" data-nt="💰 입장료: ">💰 입장료</button>
+    <button type="button" class="pchip" data-nt="🕘 운영시간: ">🕘 운영시간</button>
+    <button type="button" class="pchip" data-nt="🎟 체험·프로그램: ">🎟 체험·프로그램</button>
+    <button type="button" class="pchip" data-nt="🍽 먹거리: ">🍽 먹거리</button>
+    <button type="button" class="pchip" data-nt="🅿️ 주차: ">🅿️ 주차</button>
+    <button type="button" class="pchip" data-nt="⚠️ 특이사항: ">⚠️ 특이사항</button>
+  </div>
+  <textarea id="nText" maxlength="3000" rows="10" placeholder="예)&#10;💰 입장료: 어른 ○○원, 어린이 ○○원&#10;🕘 운영시간: 10:00~18:00 (월 휴무)&#10;🎟 체험: 14시 와인 족욕&#10;⚠️ 특이사항: 안은 쌀쌀해서 겉옷 챙기기"></textarea>
+  <p class="small"><a id="nLink" target="_blank" rel="noopener">카카오맵에서 이 장소 정보 보기 ↗</a></p>
+  <div class="row between"><button type="button" class="btn ghost" data-close>닫기</button><button type="submit" class="btn primary">저장</button></div>
+</form></dialog>
+
 <dialog id="dlgC"><form method="dialog">
   <h2 id="cTitle">삭제할까요?</h2>
   <p id="cMsg"></p>
@@ -464,7 +488,7 @@ button.chip{border:0;cursor:pointer}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261202090059";
+const APP_VERSION="20261203150057";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -524,6 +548,7 @@ let col=null,metaRef=null, drawToken=0;
 
 /* ---------- 도우미 ---------- */
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const linkify=t=>esc(t).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');
 const pad=n=>(n<10?"0":"")+n;
 const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const parse=s=>{const p=String(s).split("-");return new Date(+p[0],+p[1]-1,+p[2])};
@@ -907,8 +932,9 @@ function planView(t,days){
       const k=KIND[it.kind]?it.kind:"etc";let nx="";
       if(d===today()&&!nextMarked&&mins(it.time)!=null&&mins(it.time)>=nowM){nextMarked=true;nx=' <span class="pill">다음</span>'}
       h+='<li class="item k-'+k+'"><span class="t num">'+esc(it.time||"–")+'</span><span class="rail" data-n="'+(idx+1)+'"></span><div class="card" role="button" tabindex="0" data-act="editItem" data-id="'+esc(it.id)+'"><span class="kind">'+KIND[k]+nx+'</span><h3>'+esc(it.title)+'</h3>'+
-        (it.addr?'<p class="addr">'+esc(it.addr)+'</p>':'')+(it.memo?'<p class="memo">'+esc(it.memo)+'</p>':'')+
+        (it.addr?'<p class="addr">'+esc(it.addr)+'</p>':'')+(it.memo?'<div class="pnote'+(it.memo.split("\n").length>4||it.memo.length>160?' clip':'')+'" data-act="note" data-id="'+esc(it.id)+'">'+linkify(it.memo)+'</div>':'')+
         '<div class="foot">'+(it.cost?'<span class="chip num">'+won(it.cost)+'</span>':'')+'<span class="muted" data-wxi="'+esc(it.id)+'"></span>'+
+        '<button type="button" class="chip notechip'+(it.memo?' on':'')+'" data-act="note" data-id="'+esc(it.id)+'">'+ic("edit")+(it.memo?'메모':'메모 쓰기')+'</button>'+
         (hasXY(it)?'<button type="button" class="chip mapchip" data-act="focusMap" data-id="'+esc(it.id)+'">'+ic("pin")+'지도</button>':'<a class="chip" href="'+KM+"search/"+nm(it.addr||it.title)+'" target="_blank" rel="noopener">'+ic("pin")+'지도</a>')+'</div></div></li>';
     });
     h+='</ol>';
@@ -1154,6 +1180,17 @@ $("iResults").addEventListener("click",e=>{
   if(/숙박/.test(g))$("iKind").value="stay";else if(/음식점|카페/.test(g))$("iKind").value="food";else if(/관광|문화/.test(g))$("iKind").value="sight";
   $("iPicked").textContent="'"+p.place_name+"' 위치를 등록했습니다.";$("iResults").innerHTML="";
 });
+let noteRef=null;
+function openNote(t,it){noteRef={tid:t.id,id:it.id};$("nPlace").textContent=it.title+(it.addr?" · "+it.addr:"");$("nText").value=it.memo||"";
+  $("nLink").href=/^https?:\/\/place\.map\.kakao\.com\//.test(it.url||"")?it.url:KM+"search/"+nm(it.addr?it.title+" "+it.addr.split(" ").slice(0,2).join(" "):it.title);
+  $("nCount").textContent=($("nText").value.length)+" / 3000";$("dlgNote").showModal()}
+$("nText").addEventListener("input",()=>{$("nCount").textContent=$("nText").value.length+" / 3000"});
+document.querySelectorAll("#dlgNote [data-nt]").forEach(btn=>btn.addEventListener("click",()=>{
+  const ta=$("nText"),ins=btn.getAttribute("data-nt"),v=ta.value,pos=ta.selectionStart==null?v.length:ta.selectionStart;
+  const pre=v.slice(0,pos),lead=pre&&!pre.endsWith("\n")?"\n":"";
+  ta.value=pre+lead+ins+v.slice(pos);const c=pos+lead.length+ins.length;ta.focus();ta.setSelectionRange(c,c);$("nCount").textContent=ta.value.length+" / 3000"}));
+$("fNote").addEventListener("submit",e=>{e.preventDefault();if(!noteRef)return;const t=S.trips[noteRef.tid],it=t&&t.items.filter(x=>x.id===noteRef.id)[0];if(!it)return;
+  it.memo=$("nText").value.trim();$("dlgNote").close();commit(t);toast(it.memo?"메모를 저장했어요":"메모를 비웠어요")});
 $("fItem").addEventListener("submit",e=>{
   e.preventDefault();const t=S.trips[S.tripId];if(!t)return;
   const title=$("iTitle").value.trim();if(!title){$("iErr").textContent="장소나 일정 이름을 입력하세요.";return}
@@ -1285,6 +1322,7 @@ document.addEventListener("click",e=>{
   else if(a==="wxPlace"){S.wxPlace=b.getAttribute("data-id");render()}
   else if(a==="mapDay"){S.focusId=null;S.mapDay=b.getAttribute("data-day");if(S.mapDay!=="all")S.day=S.mapDay;render()}
   else if(a==="newItem")openItem(null);
+  else if(a==="note"){const it=t.items.filter(x=>x.id===b.getAttribute("data-id"))[0];if(it)openNote(t,it)}
   else if(a==="editItem"){const id=b.getAttribute("data-id");openItem(t.items.filter(x=>x.id===id)[0])}
   else if(a==="focusMap"){const it=t.items.filter(x=>x.id===b.getAttribute("data-id"))[0];if(!it)return;S.focusId=it.id;S.tab="map";S.mapDay=it.date;S.day=it.date;render();window.scrollTo(0,0)}
   else if(a==="loadPack")openLoad();
