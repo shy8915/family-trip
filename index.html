@@ -488,7 +488,7 @@ button.chip{border:0;cursor:pointer}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261203150057";
+const APP_VERSION="20261203165537";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -525,7 +525,7 @@ if(!S.cfg.js)S.cfg.js=DEFAULT_JS;
 // Firebase 웹 앱 구성: 클라이언트 코드에 넣도록 설계된 공개 식별값. 데이터 보호는 Firestore 보안 규칙과 가족 코드가 담당
 const DEFAULT_FB={apiKey:"AIzaSyB8GfkesvY09xAnonxWwF2gHEH_bIh8_-A",authDomain:"family-trip-13a34.firebaseapp.com",projectId:"family-trip-13a34",storageBucket:"family-trip-13a34.firebasestorage.app",messagingSenderId:"1093207520086",appId:"1:1093207520086:web:100f4dca7123662aec1cf7"};
 if(!S.cfg.fb)S.cfg.fb=DEFAULT_FB;
-{const uf=new URLSearchParams(location.search).get("f");
+{let uf=new URLSearchParams(location.search).get("f");try{const mv=JSON.parse(localStorage.getItem("ft.moves")||"{}");let g=0;while(uf&&mv[uf]&&g++<5)uf=mv[uf]}catch(e){}
   if(uf&&/^[A-Za-z0-9_-]{12,64}$/.test(uf)&&uf!==S.cfg.fam){S.cfg.fam=uf;S.cfg.synced=false}}
 // 가족 코드 예비 보관: 쿠키에서도 찾아봄(로컬 저장소만 지워진 경우 대비)
 const FAMRE=/^[A-Za-z0-9_-]{12,64}$/;
@@ -598,7 +598,8 @@ async function initCloud(){
     try{const uid=firebase.auth().currentUser.uid;db.collection("devices").doc(uid).set({fam:c.fam,lastSeen:Date.now(),ua:navigator.userAgent.slice(0,160),app:APP_VERSION,trips:Object.keys(S.trips).length},{merge:true}).catch(()=>{})}catch(e){}
     // 재연결 지시: 이 가족 코드를 다른 코드로 옮기라는 표시가 있으면 따라감(기록이 있는 원래 가족으로 복귀)
     metaRef.doc("redirect").onSnapshot(d=>{const to=d.exists&&d.data().to;
-      if(to&&typeof to==="string"&&to!==S.cfg.fam&&/^[A-Za-z0-9_-]{12,}$/.test(to)){S.cfg.fam=to;S.cfg.synced=false;lsSet(LS_C,S.cfg);try{sessionStorage.setItem("ft.moved","1")}catch(e){}location.replace(famPath())}},()=>{});
+      if(to&&typeof to==="string"&&to!==S.cfg.fam&&/^[A-Za-z0-9_-]{12,}$/.test(to)){try{const mv=JSON.parse(localStorage.getItem("ft.moves")||"{}");mv[S.cfg.fam]=to;localStorage.setItem("ft.moves",JSON.stringify(mv))}catch(e){}
+        S.cfg.fam=to;S.cfg.synced=false;lsSet(LS_C,S.cfg);saveFamEverywhere(to);try{sessionStorage.setItem("ft.moved","1")}catch(e){}location.replace(famPath())}},()=>{});
     // 기본 짐 목록(가족 공용)
     metaRef.doc("packing").onSnapshot(d=>{if(d.exists&&d.data().tpl){S.pack=normPack(d.data().tpl);lsSet(LS_P,S.pack);if($("dlgPack").open)drawPackEditor();if(S.view==="trip"&&S.tab==="check"){S.noAnim=true;render()}}},()=>{});
     let first=true;
@@ -608,6 +609,8 @@ async function initCloud(){
         if(!S.cfg.synced){Object.keys(S.trips).forEach(id=>{if(!m[id]){m[id]=S.trips[id];col.doc(id).set(JSON.parse(JSON.stringify(Object.assign({},S.trips[id],{id:null})))).catch(()=>{})}});S.cfg.synced=true;lsSet(LS_C,S.cfg)}
       }
       setSync("가족 공유 중","on");cloudTries=0;
+      // 하루 한 번 가족 기록 전체를 날짜별 백업으로 따로 저장(실수로 덮어써도 되돌릴 수 있게)
+      try{const day=today().replace(/-/g,""),bref=fdoc.collection("backups").doc(day);if(snap.size&&S._bk!==day){S._bk=day;bref.get().then(b=>{if(!b.exists)bref.set({at:Date.now(),by:APP_VERSION,trips:JSON.parse(JSON.stringify(m))}).catch(()=>{})}).catch(()=>{})}}catch(e){}
       if(JSON.stringify(m)===JSON.stringify(S.trips))return;
       S.trips=m;saveLocal();
       if(S.tripId&&!S.trips[S.tripId]){S.view="list";S.tripId=null}
@@ -898,7 +901,10 @@ function listView(){
   let h='<div class="greet"><p>'+hi+'</p><h1>'+(up.length?"다음엔 어디로 떠날까요?":"새 여행을 계획해 볼까요?")+'</h1></div>';
   if(up.length){const n=up[0],nd=diffDays(n.start,n.end),dd=dday(n);
     h+='<button class="hero" data-act="open" data-id="'+esc(n.id)+'"><span class="eyebrow">'+(dd==="여행 중"?"지금 여행 중":"다음 여행까지")+'</span><span class="big num">'+esc(dd)+'</span><h2>'+esc(n.title)+'</h2><span class="sub num">'+esc(md(n.start))+' – '+esc(md(n.end))+' · '+(nd?nd+"박 "+(nd+1)+"일":"당일")+(n.dest?' · '+esc(n.dest):'')+'</span><span class="go">일정 보기 '+ic("arrow")+'</span></button>'}
-  if(!all.length)h+='<div class="empty">아직 여행이 없어요.<br>아래 <b>새 여행</b>을 눌러 첫 계획을 만들어 보세요.<br><span class="small" style="display:block;margin-top:10px;color:var(--faint)">다른 기기에서 쓰던 여행이 안 보이면<br>가족 초대 링크를 이 폰에서 다시 열어 주세요.</span></div>';
+  if(!all.length)h+='<div class="empty">아직 여행이 없어요.<br>아래 <b>새 여행</b>을 눌러 첫 계획을 만들어 보세요.</div>'+
+    '<div class="empty" style="text-align:left;margin-top:12px"><b>가족이 쓰던 여행이 안 보이나요?</b><br>이 폰이 다른(빈) 기록에 연결돼 있을 수 있어요. 카톡으로 받은 가족 링크를 다시 누르거나, 아래에 붙여 넣으면 가족 기록으로 바로 옮겨 가요. 기록은 서버에 안전하게 있어요.'+
+    '<input id="joinIn" type="url" inputmode="url" placeholder="가족 링크 붙여 넣기" style="width:100%;margin:12px 0 8px" autocomplete="off">'+
+    '<button class="btn primary" data-act="joinGo" style="width:100%">가족 기록 연결하기</button><p class="small" id="joinErr" style="color:var(--warn);min-height:1.2em;margin:6px 0 0"></p></div>';
   if(up.length>1)h+='<div class="sec"><h2>다가오는 여행</h2><span>'+up.length+'건</span></div><div class="trips">'+up.slice(1).map(t=>card(t)).join("")+'</div>';
   if(past.length)h+='<div class="sec"><h2>다녀온 여행</h2><span>'+past.length+'건</span></div><div class="trips">'+past.map(t=>card(t,true)).join("")+'</div>';
   return h;
