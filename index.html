@@ -488,7 +488,7 @@ button.chip{border:0;cursor:pointer}
 <script>
 (function(){
 "use strict";
-const APP_VERSION="20261203165537";
+const APP_VERSION="20261210230947";
 const $=id=>document.getElementById(id);
 const KIND={sight:"관광",stay:"숙소",food:"식사",move:"이동",etc:"기타"};
 const MOVE={car:"자가용",traffic:"대중교통",walk:"도보"};
@@ -889,6 +889,7 @@ function render(){
   else fab.hidden=true;
   const v=$("view");
   if(S.needFam){fab.hidden=true;$("sync").style.display="none";v.innerHTML=connectView();S.noAnim=false;return}
+  if(inTrip&&!S.needFam){const tt=S.trips[S.tripId];if(tt){const miss=(tt.items||[]).filter(it=>!hasXY(it)&&(it.addr||it.title)&&!geoTried[it.id+"|"+(it.addr||"")+"|"+it.title]);if(miss.length)setTimeout(()=>geoFill(tt,miss),300)}}
   if(inTrip){v.innerHTML=tripView(t);after(t)}else v.innerHTML=listView();
   if(!S.noAnim){let i=0;v.querySelectorAll(".greet,.hero,.head,.weather,.trip,.card,.leg,.ov-day,.stat,.legend,.check,.sec,.empty,#map").forEach(e=>{e.classList.add("rise");e.style.animationDelay=Math.min(i++,14)*35+"ms"})}
   S.noAnim=false;
@@ -982,6 +983,7 @@ async function drawMap(t){
   let k;
   try{k=await loadKakao()}catch(e){if(my===drawToken&&el.isConnected)el.innerHTML='<div class="empty" style="border:0">'+esc(e.message)+'<br>설정에서 카카오 JavaScript 키와 등록 도메인을 확인하세요.</div>';return}
   if(my!==drawToken||!el.isConnected)return;
+  {const miss=(t.items||[]).filter(it=>!hasXY(it)&&(it.addr||it.title));if(miss.length)geoFill(t,miss)}
   const map=new k.maps.Map(el,{center:new k.maps.LatLng(36.35,127.38),level:12});
   const bounds=new k.maps.LatLngBounds();let any=false,focPos=null;
   const line=(path,mode,solid)=>new k.maps.Polyline({map,path:path.map(p=>new k.maps.LatLng(p[0],p[1])),strokeWeight:5,strokeColor:LINE[mode]||LINE.walk,strokeOpacity:.85,strokeStyle:solid?"solid":"shortdash"});
@@ -1153,7 +1155,7 @@ $("tDel").addEventListener("click",()=>{
 });
 function openItem(it){
   const t=S.trips[S.tripId];if(!t)return;const days=daysOf(t);
-  ed.item=it?it.id:null;ed.pick=it&&hasXY(it)?{lat:it.lat,lng:it.lng,url:it.url||""}:null;
+  ed.item=it?it.id:null;ed.pick=it&&hasXY(it)?{lat:it.lat,lng:it.lng,url:it.url||"",addr:it.addr||""}:null;
   $("fItemH").textContent=it?"일정 수정":"일정 추가";
   $("iDate").innerHTML=days.map((d,i)=>'<option value="'+d+'">'+(i+1)+'일차 '+md(d)+'</option>').join("");
   $("iDate").value=it&&days.indexOf(it.date)>=0?it.date:S.day;
@@ -1181,7 +1183,7 @@ $("iQuery").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault(
 $("iResults").addEventListener("click",e=>{
   const b=e.target.closest("[data-pick]");if(!b)return;const p=($("iResults")._data||[])[+b.getAttribute("data-pick")];if(!p)return;
   $("iTitle").value=p.place_name;$("iAddr").value=p.road_address_name||p.address_name||"";
-  ed.pick={lat:+p.y,lng:+p.x,url:p.place_url||""};
+  ed.pick={lat:+p.y,lng:+p.x,url:p.place_url||"",addr:p.road_address_name||p.address_name||""};
   const g=p.category_group_name||"";
   if(/숙박/.test(g))$("iKind").value="stay";else if(/음식점|카페/.test(g))$("iKind").value="food";else if(/관광|문화/.test(g))$("iKind").value="sight";
   $("iPicked").textContent="'"+p.place_name+"' 위치를 등록했습니다.";$("iResults").innerHTML="";
@@ -1204,9 +1206,30 @@ $("fItem").addEventListener("submit",e=>{
   if(!it){it={id:newId("i")};t.items.push(it)}
   Object.assign(it,{date:$("iDate").value,time:$("iTime").value,kind:$("iKind").value,move:$("iMove").value,title,addr:$("iAddr").value.trim(),memo:$("iMemo").value.trim()});
   const c=+$("iCost").value;if(c>0)it.cost=Math.round(c);else delete it.cost;
-  if(ed.pick&&isFinite(ed.pick.lat)&&isFinite(ed.pick.lng)){it.lat=ed.pick.lat;it.lng=ed.pick.lng;if(ed.pick.url)it.url=ed.pick.url}else{delete it.lat;delete it.lng;delete it.url}
+  // 주소를 손으로 바꿨으면 예전 좌표는 버리고 새 주소로 다시 찾음
+  const keep=ed.pick&&isFinite(ed.pick.lat)&&isFinite(ed.pick.lng)&&(!ed.pick.addr||nk(ed.pick.addr)===nk(it.addr)||!it.addr);
+  if(keep){it.lat=ed.pick.lat;it.lng=ed.pick.lng;if(ed.pick.url)it.url=ed.pick.url}else{delete it.lat;delete it.lng;delete it.url}
   S.day=it.date;$("dlgItem").close();commit(t);
+  if(!hasXY(it)&&(it.addr||it.title))geoFill(t,[it]).then(n=>{if(n)toast("'"+it.title+"' 위치를 주소로 찾아 지도에 넣었어요");else toast("주소로 위치를 못 찾았어요. 일정을 눌러 장소 검색으로 골라 주세요")});
 });
+// 좌표 없는 일정: 주소 → (없으면) 장소 이름으로 카카오에서 위치를 찾아 저장
+const geoTried={};
+async function geoOne(k,it,dest){
+  const g=new k.maps.services.Geocoder(),ps=new k.maps.services.Places();
+  const byAddr=q=>new Promise(r=>{if(!q)return r(null);g.addressSearch(q,(res,st)=>r(st===k.maps.services.Status.OK&&res[0]?{lat:+res[0].y,lng:+res[0].x}:null))});
+  const byKw=q=>new Promise(r=>{if(!q)return r(null);ps.keywordSearch(q,(res,st)=>r(st===k.maps.services.Status.OK&&res[0]?{lat:+res[0].y,lng:+res[0].x,url:res[0].place_url,addr:res[0].road_address_name||res[0].address_name}:null))});
+  return (await byAddr(it.addr))||(await byKw(it.addr))||(await byKw((dest?dest+" ":"")+it.title))||(await byKw(it.title));
+}
+async function geoFill(t,list){
+  let k;try{k=await loadKakao()}catch(e){return 0}
+  let n=0;
+  for(const it of list){if(hasXY(it)||geoTried[it.id+"|"+(it.addr||"")+"|"+it.title])continue;geoTried[it.id+"|"+(it.addr||"")+"|"+it.title]=1;
+    const r=await geoOne(k,it,t.dest).catch(()=>null);
+    const cur=(S.trips[t.id]||t).items.filter(x=>x.id===it.id)[0];
+    if(r&&cur&&!hasXY(cur)){cur.lat=r.lat;cur.lng=r.lng;if(r.url&&!cur.url)cur.url=r.url;if(!cur.addr&&r.addr)cur.addr=r.addr;n++}}
+  if(n){const tt=S.trips[t.id]||t;commit(tt)}
+  return n;
+}
 $("iDel").addEventListener("click",()=>{
   const t=S.trips[S.tripId],id=ed.item;if(!t||!id)return;$("dlgItem").close();
   ask("이 일정을 지웁니다. 되돌릴 수 없습니다.",()=>{t.items=t.items.filter(x=>x.id!==id);commit(t)});
